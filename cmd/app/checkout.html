@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Контур — оплата заказа</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; color: #17241e; background: #edf2eb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; align-content: center; padding: 32px 20px; }
+  main { width: min(940px, 100%); margin: auto; display: grid; grid-template-columns: 1fr 1.12fr; border-radius: 28px; overflow: hidden; box-shadow: 0 24px 70px #12281a1c; }
+  aside { display: flex; flex-direction: column; min-height: 540px; padding: 42px; color: #f2f8f2; background: radial-gradient(ellipse at 100% 100%, #386e50, transparent 70%), #102c22; }
+  .brand { display: flex; gap: 12px; align-items: center; font-weight: 750; font-size: 19px; }
+  .mark { width: 26px; height: 26px; border: 6px solid #c8fa82; border-radius: 50%; }
+  .summary { margin: auto 0; padding: 44px 0; }
+  .summary span, .summary p { color: #c0d8c8; }
+  .amount { display: block; font-size: clamp(42px, 6vw, 72px); letter-spacing: -.075em; line-height: 1; margin: 16px 0; }
+  .note { border-top: 1px solid #ffffff36; padding-top: 20px; color: #c0d8c8; font-size: 14px; }
+  section { background: #fff; padding: 42px; }
+  h1 { font-size: clamp(26px, 4vw, 39px); margin: 0 0 8px; letter-spacing: -.045em; }
+  .muted { color: #52635a; margin: 0 0 28px; }
+  form { display: grid; gap: 12px; }
+  label { font-size: 14px; font-weight: 700; }
+  select, input, button { font: inherit; border-radius: 12px; padding: 12px 14px; min-width: 0; }
+  select, input { width: 100%; border: 1px solid #cad7cc; background: #f8faf7; color: inherit; }
+  .challenge { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
+  #question { padding: 12px; background: #eef4e9; border-radius: 12px; font-weight: 700; white-space: nowrap; }
+  button { cursor: pointer; border: 0; }
+  button:disabled { opacity: .6; cursor: default; }
+  #refresh { background: #eef4e9; color: #254834; font-size: 17px; }
+  #pay { margin-top: 10px; background: #c8fa82; color: #17241e; font-weight: 750; }
+  #pay:hover:enabled { background: #b7ee69; }
+  :focus-visible { outline: 3px solid #548767; outline-offset: 3px; }
+  #message { padding: 14px; background: #eef4e9; border-radius: 12px; overflow-wrap: anywhere; }
+  #message.error { background: #fceeea; color: #8a3022; }
+  #receipt { display: inline-block; color: #215e3b; font-weight: 700; }
+  #progress { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0; margin: 20px 0 0; list-style: none; }
+  #progress li { border-top: 3px solid #dfe7df; padding-top: 8px; color: #52635a; font-size: .82rem; }
+  #progress li[data-phase="current"] { border-color: #427957; color: #254834; font-weight: 750; }
+  #progress li[data-phase="done"] { border-color: #9dc58b; color: #254834; }
+  #demo-receipt { margin-top: 18px; padding: 22px; background: #f3f8f0; border: 1px solid #d5e5d1; border-radius: 16px; }
+  .receipt-heading { display: flex; align-items: center; gap: 12px; }
+  .receipt-heading h2 { margin: 0; font-size: 19px; }
+  .success-mark { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #c8fa82; color: #21432d; font-size: 24px; }
+  #demo-receipt dl { margin: 16px 0; }
+  #demo-receipt dl > div { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 8px 0; border-top: 1px solid #d5e5d1; }
+  #demo-receipt dt { color: #52635a; font-size: .85rem; }
+  #demo-receipt dd { margin: 0; overflow-wrap: anywhere; }
+  #sbp-panel { margin-top: 16px; }
+  #sbp-panel img { display: block; width: min(100%, 256px); height: auto; margin-bottom: 12px; }
+  #receipt-amount { font-size: 1.35rem; font-weight: 750; }
+  #print-receipt { background: #deebda; color: #254834; font-weight: 700; }
+  .payment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  #check-status { background: #eef4e9; color: #254834; font-weight: 700; }
+  #message[data-state="success"] { background: #e5f5e8; color: #215e3b; }
+  #message[data-state="pending"]::before {
+    content: ""; display: inline-block; width: .75em; height: .75em; margin-right: .55em;
+    border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes appear { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes confirm { from { opacity: 0; transform: scale(.65); } 70% { transform: scale(1.12); } }
+  @media (prefers-reduced-motion: no-preference) {
+    main { animation: appear .35s ease-out; }
+    #message:not([hidden]), #receipt:not([hidden]) { animation: appear .22s ease-out; }
+    #demo-receipt:not([hidden]) { animation: appear .3s ease-out; }
+    #demo-receipt:not([hidden]) .success-mark { animation: confirm .45s ease-out; }
+    button { transition: background-color .18s ease, transform .18s ease; }
+    button:active:enabled { transform: scale(.97); }
+  }
+  @media (prefers-reduced-motion: reduce) { #message[data-state="pending"]::before { animation: none; } }
+  [hidden] { display: none !important; }
+  @media print {
+    body, main, main > section { display: block; padding: 0; background: white; box-shadow: none; }
+    main > aside, main > section > :not(#demo-receipt), #demo-receipt .payment-actions { display: none !important; }
+    #demo-receipt { border: 0; background: white; }
+  }
+  @media (max-width: 700px) { body { padding: 16px; } main { grid-template-columns: 1fr; } aside, section { padding: 26px; } aside { min-height: auto; } .summary { padding: 28px 0 14px; } }
+</style>
+</head>
+<body>
+<main>
+  <aside aria-label="Сведения о заказе">
+    <div class="brand"><span class="mark" aria-hidden="true"></span>Контур</div>
+    <div class="summary">
+      <span>К оплате</span>
+      <strong class="amount" id="amount">1 500 ₽</strong>
+      <p id="summary-order">Заказ № 1</p>
+    </div>
+    <div class="note">Тестовый режим · деньги не списываются</div>
+  </aside>
+  <section>
+    <a href="/">← В магазин</a>
+    <h1>Оплата заказа</h1>
+    <p class="muted">Выберите способ оплаты и укажите данные для чека.</p>
+    <form id="checkout">
+      <label id="order-label" for="order">Товар</label>
+      <select id="order">
+        {{range .}}
+        <option value="{{.ID}}" data-price="{{.Price}}">{{.Name}}</option>
+        {{end}}
+      </select>
+      <ul id="cart-summary" hidden></ul>
+      <label for="method">Способ оплаты</label>
+      <select id="method">
+        <option value="card">Тестовая карта</option>
+        <option value="sbp">СБП по QR-коду</option>
+      </select>
+      <label for="email">Электронная почта для чека</label>
+      <input id="email" type="email" autocomplete="email" maxlength="254" placeholder="buyer@example.com" required>
+      <label for="phone">Номер телефона</label>
+      <input id="phone" type="tel" autocomplete="tel" maxlength="24" placeholder="+7 999 123-45-67" required>
+      <button id="send-code" type="button">Получить код</button>
+      <p id="phone-message" role="status" hidden></p>
+      <label for="phone-code">Код подтверждения</label>
+      <input id="phone-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+      <label for="answer">Решите пример</label>
+      <div class="challenge">
+        <span id="question">…</span>
+        <input id="answer" aria-describedby="question" inputmode="numeric" pattern="[0-9]+" placeholder="Ответ" required autocomplete="off">
+        <button id="refresh" type="button" aria-label="Обновить капчу">↻</button>
+      </div>
+      <button id="pay" type="submit" disabled>Оплатить</button>
+    </form>
+    <section id="sbp-panel" hidden>
+      <h2>СБП по QR-коду</h2>
+      <p>Отсканируйте код камерой телефона и подтвердите демонстрационную оплату.</p>
+      <img id="sbp-qr" width="256" height="256" alt="QR-код для демонстрационной оплаты через СБП">
+      <a id="sbp-link" target="_blank" rel="noopener noreferrer">Открыть страницу подтверждения</a>
+    </section>
+    <ol id="progress" aria-label="Этапы оплаты" hidden>
+      <li>Отправка</li><li>Обработка</li><li>Чек</li>
+    </ol>
+    <p id="message" role="status" hidden></p>
+    <button id="check-status" type="button" hidden>Проверить статус</button>
+    <section id="demo-receipt" aria-labelledby="receipt-title" hidden>
+      <div class="receipt-heading">
+        <span class="success-mark" aria-hidden="true">✓</span>
+        <h2 id="receipt-title">Демонстрационный чек</h2>
+      </div>
+      <dl>
+        <div><dt>Сумма</dt><dd id="receipt-amount"></dd></div>
+        <div><dt>Номер платежа</dt><dd id="receipt-number"></dd></div>
+        <div id="receipt-email-row" hidden><dt>Отправка чека</dt><dd id="receipt-email-status" role="status"></dd></div>
+      </dl>
+      <div class="payment-actions">
+        <a id="receipt">Скачать JSON</a>
+        <button id="print-receipt" type="button">Печать</button>
+      </div>
+    </section>
+  </section>
+</main>
+<script>
+  const byID = id => document.getElementById(id);
+  const form = byID('checkout'), order = byID('order'), answer = byID('answer');
+  const pay = byID('pay'), refresh = byID('refresh'), receipt = byID('receipt');
+  const checkStatus = byID('check-status');
+  const progress = byID('progress');
+  const receiptPanel = byID('demo-receipt');
+  const params = new URLSearchParams(location.search);
+  const cartLines = [...order.options].flatMap(option => {
+    const quantity = Number(params.get(option.value));
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) return [];
+    return [{id: option.value, name: option.textContent, price: Number(option.dataset.price), quantity}];
+  });
+  const cartItems = Object.fromEntries(cartLines.map(({id, quantity}) => [id, quantity]));
+  const selectedOrder = params.get('order');
+  const unavailable = [...params.keys()].some(key => key.startsWith('order-') && !Object.hasOwn(cartItems, key))
+    || (selectedOrder !== null && ![...order.options].some(option => option.value === selectedOrder));
+  const cartSignature = JSON.stringify(cartItems);
+  const cartToken = params.get('cart') || '';
+  const paymentTarget = () => cartLines.length ? cartToken + ':' + cartSignature : order.value;
+  const paymentSlot = () => 'shop-last-payment-' + paymentTarget();
+  const money = new Intl.NumberFormat('ru-RU', {style: 'currency', currency: 'RUB', maximumFractionDigits: 0});
+  const phone = byID('phone'), phoneCode = byID('phone-code'), sendCode = byID('send-code');
+  const sbpPanel = byID('sbp-panel'), sbpQR = byID('sbp-qr'), sbpLink = byID('sbp-link');
+  let captchaID, phoneChallenge;
+  let summaryVersion = 0;
+
+  phone.addEventListener('input', () => {
+    phoneChallenge = '';
+    phoneCode.value = '';
+    byID('phone-message').hidden = true;
+  });
+
+  sendCode.addEventListener('click', async () => {
+    if (!phone.reportValidity()) return;
+    const requestedPhone = phone.value;
+    const output = byID('phone-message');
+    sendCode.disabled = true;
+    try {
+      const response = await fetch('/api/phone-code', {
+        method: 'POST',
+        signal: AbortSignal.timeout(9000),
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({phone: requestedPhone}),
+      });
+      if (phone.value !== requestedPhone) return;
+      if (response.ok) {
+        const challenge = await response.json();
+        if (phone.value !== requestedPhone) return;
+        phoneChallenge = challenge.id;
+        phoneCode.value = '';
+        output.textContent = challenge.demo_code
+          ? 'Демонстрационный код: ' + challenge.demo_code
+          : 'Код отправлен по СМС.';
+        phoneCode.focus();
+      } else {
+        output.textContent = {
+          400: 'Введите российский номер телефона.',
+          429: 'Повторный код можно запросить через минуту.',
+        }[response.status] || 'Не удалось отправить код. Попробуйте ещё раз.';
+      }
+      output.hidden = false;
+    } catch {
+      if (phone.value === requestedPhone) {
+        output.textContent = 'Не удалось получить код. Попробуйте ещё раз.';
+        output.hidden = false;
+      }
+    } finally {
+      sendCode.disabled = false;
+    }
+  });
+
+  function showEmailStatus(path, payment, version) {
+    const row = byID('receipt-email-row');
+    row.hidden = !payment.receipt_email_status;
+    if (row.hidden) return;
+    byID('receipt-email-status').textContent = payment.receipt_email_status === 'sent'
+      ? 'Чек отправлен на указанную почту.'
+      : 'Чек ожидает отправки на указанную почту.';
+    if (payment.receipt_email_status === 'pending') {
+      setTimeout(async () => {
+        if (version !== summaryVersion || receiptPanel.hidden) return;
+        try {
+          const response = await fetch(path, {cache: 'no-store', signal: AbortSignal.timeout(5000)});
+          if (response.ok) payment = await response.json();
+        } catch {
+          // Poll again after a temporary connection failure.
+        }
+        if (version === summaryVersion && !receiptPanel.hidden) showEmailStatus(path, payment, version);
+      }, 4000);
+    }
+  }
+
+  function setProgress(current, completed = false) {
+    progress.hidden = current < 0;
+    [...progress.children].forEach((step, index) => {
+      step.dataset.phase = index < current || completed ? 'done' : index === current ? 'current' : '';
+      if (index === current && !completed) step.setAttribute('aria-current', 'step');
+      else step.removeAttribute('aria-current');
+    });
+  }
+
+  function show(message, state = '') {
+    const output = byID('message');
+    if (!output.hidden && output.textContent === message && output.dataset.state === state) return;
+    output.textContent = message;
+    output.dataset.state = state;
+    output.classList.toggle('error', state === 'error');
+    output.hidden = false;
+  }
+
+  async function loadCaptcha() {
+    pay.disabled = refresh.disabled = checkStatus.disabled = true;
+    captchaID = '';
+    answer.value = '';
+    byID('question').textContent = '…';
+    try {
+      const response = await fetch('/api/captcha', {signal: AbortSignal.timeout(6000)});
+      if (!response.ok) throw new Error();
+      const challenge = await response.json();
+      captchaID = challenge.id;
+      byID('question').textContent = challenge.left + ' + ' + challenge.right;
+    } catch {
+      show('Капча недоступна. Нажмите ↻, чтобы загрузить её снова.', 'error');
+    } finally {
+      refresh.disabled = false;
+      pay.disabled = !captchaID || (cartLines.length > 0 && Boolean(sessionStorage.getItem(paymentSlot())));
+      checkStatus.disabled = order.disabled;
+    }
+  }
+
+  function paymentKey(orderID) {
+    const name = 'shop-payment-key-' + orderID;
+    const key = sessionStorage.getItem(name) || crypto.randomUUID();
+    sessionStorage.setItem(name, key);
+    return key;
+  }
+
+  async function track(id, payment) {
+    const path = '/api/payments/' + encodeURIComponent(id);
+    setProgress(1);
+    show('Проверяем статус платежа…', 'pending');
+    const deadline = Date.now() + 45000;
+    do {
+      if (!payment) {
+        try {
+          const response = await fetch(path, {cache: 'no-store', signal: AbortSignal.timeout(5000)});
+          if (response.status === 404) {
+            sessionStorage.removeItem(paymentSlot());
+            setProgress(-1);
+            show('Платёж не найден.', 'error');
+            return;
+          }
+          if (response.ok) payment = await response.json();
+        } catch {
+          // A temporary connection failure can be retried.
+        }
+      }
+      if (payment?.status === 'awaiting_sbp') {
+        if (sbpPanel.hidden) {
+          sbpQR.src = path + '/qr';
+          sbpLink.href = '/sbp/' + encodeURIComponent(id);
+          sbpPanel.hidden = false;
+        }
+        show('Подтвердите оплату на странице из QR-кода.', 'pending');
+      } else if (payment) {
+        sbpPanel.hidden = true;
+      }
+      if (payment?.status === 'succeeded') {
+        show('Оплата прошла успешно.', 'success');
+        const savedCart = JSON.parse(sessionStorage.getItem('shop-cart') || '{}');
+        if (cartLines.length && sessionStorage.getItem('shop-cart-token') === cartToken && JSON.stringify(savedCart) === cartSignature) {
+          sessionStorage.removeItem('shop-cart');
+          sessionStorage.removeItem('shop-cart-token');
+        }
+        receipt.href = path + '/receipt';
+        byID('receipt-amount').textContent = new Intl.NumberFormat('ru-RU', {
+          style: 'currency', currency: payment.currency,
+        }).format(payment.amount / 100);
+        byID('receipt-number').textContent = payment.id;
+        setProgress(2, true);
+        receiptPanel.hidden = false;
+        showEmailStatus(path, payment, summaryVersion);
+        return;
+      }
+      if (payment?.status === 'failed') {
+        setProgress(-1);
+        show('Платёж отклонён.', 'error');
+        return;
+      }
+      if (payment?.status === 'review') {
+        setProgress(-1);
+        show('Платёж отправлен на проверку.');
+        return;
+      }
+      if (payment?.status === 'retry') show('Провайдер не ответил. Система повторит запрос автоматически…', 'pending');
+      else if (payment && payment.status !== 'awaiting_sbp') show('Платёж обрабатывается…', 'pending');
+      payment = null;
+      if (Date.now() >= deadline) break;
+      await new Promise(resolve => setTimeout(resolve, 1500));
+    } while (Date.now() < deadline);
+    if (sbpPanel.hidden) show('Окончательный статус пока недоступен. Проверьте его ещё раз.');
+  }
+
+  async function restorePayment() {
+    const id = sessionStorage.getItem(paymentSlot());
+    if (!id) return;
+    const paymentWasDisabled = pay.disabled;
+    const refreshWasDisabled = refresh.disabled;
+    order.disabled = pay.disabled = refresh.disabled = checkStatus.disabled = true;
+    try {
+      await track(id);
+    } finally {
+      order.disabled = checkStatus.disabled = false;
+      checkStatus.hidden = !sessionStorage.getItem(paymentSlot()) || !receiptPanel.hidden;
+      pay.disabled = paymentWasDisabled;
+      refresh.disabled = refreshWasDisabled;
+    }
+  }
+
+  function updateSummary() {
+    const selected = order.selectedOptions[0];
+    const total = cartLines.length
+      ? cartLines.reduce((sum, line) => sum + line.price * line.quantity, 0)
+      : Number(selected.dataset.price);
+    byID('amount').textContent = money.format(total);
+    byID('summary-order').textContent = cartLines.length ? 'Заказ из корзины' : selected.textContent;
+    summaryVersion++;
+    byID('message').hidden = receiptPanel.hidden = sbpPanel.hidden = true;
+    setProgress(-1);
+    checkStatus.hidden = !sessionStorage.getItem(paymentSlot());
+  }
+  if ([...order.options].some(option => option.value === selectedOrder)) order.value = selectedOrder;
+  if (cartLines.length) {
+    order.hidden = byID('order-label').hidden = true;
+    const summary = byID('cart-summary');
+    summary.hidden = false;
+    for (const {name, price, quantity} of cartLines) {
+      const line = document.createElement('li');
+      line.textContent = name + ' × ' + quantity + ' · ' + money.format(price * quantity);
+      summary.append(line);
+    }
+    document.querySelector('.muted').textContent = 'Проверьте состав корзины и выберите способ оплаты.';
+  }
+  updateSummary();
+  order.addEventListener('change', updateSummary);
+  checkStatus.addEventListener('click', restorePayment);
+  byID('print-receipt').addEventListener('click', () => window.print());
+  refresh.addEventListener('click', () => {
+    byID('message').hidden = true;
+    loadCaptcha();
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!captchaID || pay.disabled || (cartLines.length && sessionStorage.getItem(paymentSlot()))) return;
+    if (!phoneChallenge) {
+      show('Сначала получите код подтверждения номера телефона.', 'error');
+      return;
+    }
+    const method = byID('method').value;
+    const requestBody = JSON.stringify({...(cartLines.length ? {items: cartItems} : {order_id: order.value}),
+      shop_order: true, captcha_id: captchaID, captcha_answer: answer.value,
+      method, receipt_email: byID('email').value, phone: phone.value,
+      phone_challenge: phoneChallenge, phone_code: phoneCode.value});
+    pay.disabled = refresh.disabled = order.disabled = answer.disabled = checkStatus.disabled = true;
+    summaryVersion++;
+    receiptPanel.hidden = sbpPanel.hidden = true;
+    setProgress(0);
+    show('Отправляем платёж…', 'pending');
+    let accepted = false;
+    try {
+      const response = await fetch('/api/payments', {
+        method: 'POST',
+        signal: AbortSignal.timeout(12000),
+        headers: {'Content-Type': 'application/json', 'Idempotency-Key': paymentKey(paymentTarget())},
+        body: requestBody
+      });
+      if (response.status === 202) {
+        const payment = await response.json();
+        sessionStorage.setItem(paymentSlot(), payment.id);
+        accepted = true;
+        phoneChallenge = phoneCode.value = '';
+        byID('phone-message').hidden = true;
+        sessionStorage.removeItem('shop-payment-key-' + paymentTarget());
+        await track(payment.id, payment);
+      } else if (response.status === 409) show('Этот платёж уже отправлен или ещё обрабатывается.', 'error');
+      else if (response.status === 422) {
+        const problem = await response.json();
+        show(problem.error.includes('phone')
+          ? 'Проверьте код телефона. Если он просрочен, запросите новый.'
+          : 'Неверный или просроченный ответ. Решите новый пример.', 'error');
+      }
+      else show('Не удалось отправить платёж. Попробуйте ещё раз.', 'error');
+    } catch {
+      show('Связь с сервером прервалась.', 'error');
+    } finally {
+      checkStatus.hidden = !sessionStorage.getItem(paymentSlot()) || !receiptPanel.hidden;
+      if (accepted) {
+        byID('question').textContent = 'Обновите ↻';
+        answer.value = '';
+        captchaID = '';
+        refresh.disabled = false;
+      } else {
+        setProgress(-1);
+        await loadCaptcha();
+      }
+      order.disabled = answer.disabled = checkStatus.disabled = false;
+    }
+  });
+  if (unavailable) {
+    form.hidden = true;
+    byID('amount').textContent = '—';
+    byID('summary-order').textContent = 'Заказ недоступен';
+    show('В заказе есть недоступный товар. Вернитесь в магазин и соберите корзину заново.', 'error');
+  } else {
+    order.disabled = checkStatus.disabled = true;
+    loadCaptcha().then(() => {
+      order.disabled = checkStatus.disabled = false;
+      return restorePayment();
+    });
+  }
+</script>
+</body>
+</html>

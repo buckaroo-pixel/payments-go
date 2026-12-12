@@ -1,0 +1,5 @@
+/app
+/app.exe
+__pycache__/
+/receipts/
+/.env
