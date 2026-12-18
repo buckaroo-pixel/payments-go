@@ -1,5 +1,7 @@
 # StackForge — курсы программирования с оплатой через Payments Go
 
+[Открыть демоверсию StackForge](https://payments.auraki.pro/) · Для тестовой оплаты используйте вымышленные данные. Деньги не списываются.
+
 [Код платформы](stackforge/) · [Запуск демоверсии](stackforge/DEMO.md) · [Интерфейс](stackforge/frontend/) · [Сервер](stackforge/backend/) · [Встроенная платёжка](stackforge/payments/)
 
 ![Главная страница StackForge](stackforge/docs/stackforge-home.png)

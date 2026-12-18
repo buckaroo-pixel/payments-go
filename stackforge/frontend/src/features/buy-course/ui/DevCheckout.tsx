@@ -6,13 +6,13 @@ import type { Order } from "@/entities/order";
 import { Button } from "@/shared/ui/button";
 import { completeDevPayment } from "../api/buy-course";
 
-export function DevCheckout({ order, title }: { order: Order; title: string }) {
+export function DevCheckout({ order, title, paymentOrigin }: { order: Order; title: string; paymentOrigin?: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [paid, setPaid] = useState(false);
   const [payment, setPayment] = useState("");
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
-  const origin = process.env.NEXT_PUBLIC_PAYMENTS_URL || "http://localhost:18310";
+  const origin = paymentOrigin || process.env.NEXT_PUBLIC_PAYMENTS_URL || "http://localhost:18310";
   const query = new URLSearchParams({sfOrder: String(order.id), amount: String(order.amount_rub), title});
 
   useEffect(() => {

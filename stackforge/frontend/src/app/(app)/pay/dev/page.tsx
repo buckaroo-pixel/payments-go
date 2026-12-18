@@ -16,7 +16,7 @@ export default async function Page({ searchParams }: PageProps<"/pay/dev">) {
   const details = await getCourse(accessToken, course);
   return (
     <PageContainer>
-      <DevCheckout order={current} title={details.title} />
+      <DevCheckout order={current} title={details.title} paymentOrigin={process.env.CHECKOUT_PUBLIC_ORIGIN} />
     </PageContainer>
   );
 }
