@@ -5,6 +5,7 @@ on:
     branches:
       - main
 
+concurrency: payments-server
 jobs:
   deploy:
     runs-on: self-hosted
@@ -26,3 +27,16 @@ jobs:
         run: |
           sleep 3
           curl -f -I http://127.0.0.1:8090
+
+      - name: Prepare private StackForge environment
+        run: bash /home/ubuntu/payments-go/stackforge/infra/private.sh init
+      - name: Build StackForge web
+        run: bash /home/ubuntu/payments-go/stackforge/infra/private.sh web
+      - name: Build StackForge API
+        run: bash /home/ubuntu/payments-go/stackforge/infra/private.sh core-api
+      - name: Start isolated mock payments
+        run: bash /home/ubuntu/payments-go/stackforge/infra/private.sh pay
+      - name: Migrate and start StackForge
+        run: bash /home/ubuntu/payments-go/stackforge/infra/private.sh start
+      - name: Check login, health and checkout connectivity
+        run: bash /home/ubuntu/payments-go/stackforge/infra/private.sh check

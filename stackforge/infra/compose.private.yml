@@ -1,0 +1,27 @@
+services:
+  web:
+    ports: !override ["127.0.0.1:3310:3000"]
+    environment:
+      HOSTNAME: 0.0.0.0
+      NEXTAUTH_URL: http://localhost:3310
+      PAYMENTS_URL: http://api:8080
+    networks: [default, payments_demo]
+  core-api:
+    environment:
+      WEB_PUBLIC_URL: http://localhost:3310
+      PAYMENT_PROVIDER: dev
+      PAYMENT_WEBHOOK_SECRET: ""
+    depends_on: !override
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+  postgres:
+    ports: !reset []
+  redis:
+    ports: !reset []
+networks:
+  default:
+    name: sf-private-core
+  payments_demo:
+    external: true
+    name: sf-private-pay_default
