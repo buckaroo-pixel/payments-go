@@ -1,0 +1,627 @@
+{
+  "version": 2,
+  "grid": 32,
+  "void": "#0b0b10",
+  "palettes": {
+    "bg_dawn": [
+      "#f4b26a",
+      "#c9774a",
+      "#c9774a"
+    ],
+    "bg_sky": [
+      "#6f9cc8",
+      "#6f9cc8",
+      "#6f9cc8"
+    ],
+    "bg_sakura": [
+      "#eaa6b8",
+      "#b8687f",
+      "#b8687f"
+    ],
+    "bg_sun": [
+      "#e98a45",
+      "#b85a33",
+      "#b85a33"
+    ],
+    "bg_bamboo": [
+      "#86b884",
+      "#5f8f5e",
+      "#5f8f5e"
+    ],
+    "bg_fuji": [
+      "#a9b7e0",
+      "#5f6f9f",
+      "#5f6f9f"
+    ],
+    "bg_dusk": [
+      "#9a88c9",
+      "#6c5a9c",
+      "#6c5a9c"
+    ],
+    "lacquer": [
+      "#26263a",
+      "#12121c",
+      "#4a4a66"
+    ],
+    "crimson": [
+      "#b3262e",
+      "#7a161c",
+      "#e2555c"
+    ],
+    "indigo": [
+      "#2f3f9e",
+      "#1c2766",
+      "#5b6cd0"
+    ],
+    "gold": [
+      "#d9a520",
+      "#9c7412",
+      "#f6d668"
+    ],
+    "bone": [
+      "#e9e6dc",
+      "#b9b4a6",
+      "#ffffff"
+    ],
+    "moss": [
+      "#3d7a3f",
+      "#244d27",
+      "#6aa86b"
+    ],
+    "walnut": [
+      "#6b3e22",
+      "#40240f",
+      "#9a6440"
+    ],
+    "metal_gold": [
+      "#f0bd2c",
+      "#a8800f",
+      "#fff1a0"
+    ],
+    "metal_silver": [
+      "#d4d7e0",
+      "#8d92a1",
+      "#ffffff"
+    ],
+    "metal_crimson": [
+      "#c8202b",
+      "#80121a",
+      "#f06068"
+    ],
+    "bg_night": [
+      "#2a3358",
+      "#1a2040",
+      "#1a2040"
+    ],
+    "bg_ocean": [
+      "#3f8fa8",
+      "#2a6479",
+      "#2a6479"
+    ],
+    "bg_mint": [
+      "#a6d9c0",
+      "#6fae93",
+      "#6fae93"
+    ],
+    "bg_ember": [
+      "#d9663a",
+      "#a8421f",
+      "#a8421f"
+    ],
+    "bg_plum": [
+      "#8a4a78",
+      "#5e2f52",
+      "#5e2f52"
+    ],
+    "bg_stone": [
+      "#b9b6ab",
+      "#8c897d",
+      "#8c897d"
+    ],
+    "bg_snow": [
+      "#e6eef7",
+      "#b7c6d8",
+      "#b7c6d8"
+    ],
+    "teal": [
+      "#1f8a8a",
+      "#135b5b",
+      "#5cc4c4"
+    ],
+    "violet": [
+      "#6a3fa0",
+      "#44256f",
+      "#9d78d4"
+    ],
+    "steel": [
+      "#566074",
+      "#363e4d",
+      "#9aa5bd"
+    ],
+    "ember": [
+      "#d9642a",
+      "#984012",
+      "#f59a63"
+    ],
+    "rose": [
+      "#d9708f",
+      "#a04566",
+      "#f5a6bd"
+    ]
+  },
+  "slots": [
+    {
+      "id": "background",
+      "label": "Фон",
+      "variants": [
+        {
+          "id": "dawn",
+          "label": "Рассвет",
+          "shape": "bg_disc",
+          "palette": "bg_dawn"
+        },
+        {
+          "id": "sky",
+          "label": "Небо",
+          "shape": "bg_solid",
+          "palette": "bg_sky"
+        },
+        {
+          "id": "sakura",
+          "label": "Сакура",
+          "shape": "bg_diamond",
+          "palette": "bg_sakura"
+        },
+        {
+          "id": "sun",
+          "label": "Солнце",
+          "shape": "bg_rays",
+          "palette": "bg_sun"
+        },
+        {
+          "id": "bamboo",
+          "label": "Бамбук",
+          "shape": "bg_stripes",
+          "palette": "bg_bamboo"
+        },
+        {
+          "id": "fuji",
+          "label": "Фудзи",
+          "shape": "bg_fuji",
+          "palette": "bg_fuji"
+        },
+        {
+          "id": "dusk",
+          "label": "Сумерки",
+          "shape": "bg_split",
+          "palette": "bg_dusk"
+        },
+        {
+          "id": "night",
+          "label": "Ночь",
+          "shape": "bg_horizon",
+          "palette": "bg_night"
+        },
+        {
+          "id": "ocean",
+          "label": "Море",
+          "shape": "bg_waves",
+          "palette": "bg_ocean"
+        },
+        {
+          "id": "mint",
+          "label": "Мята",
+          "shape": "bg_dots",
+          "palette": "bg_mint"
+        },
+        {
+          "id": "ember",
+          "label": "Угли",
+          "shape": "bg_checker",
+          "palette": "bg_ember"
+        },
+        {
+          "id": "plum",
+          "label": "Слива",
+          "shape": "bg_rays",
+          "palette": "bg_plum"
+        },
+        {
+          "id": "stone",
+          "label": "Камень",
+          "shape": "bg_diamond",
+          "palette": "bg_stone"
+        },
+        {
+          "id": "snow",
+          "label": "Снег",
+          "shape": "bg_fuji",
+          "palette": "bg_snow"
+        }
+      ]
+    },
+    {
+      "id": "helmet",
+      "label": "Шлем",
+      "variants": [
+        {
+          "id": "lacquer",
+          "label": "Чёрный лак",
+          "shape": "helmet",
+          "palette": "lacquer",
+          "crest_palette": "metal_gold"
+        },
+        {
+          "id": "crimson",
+          "label": "Алый",
+          "shape": "helmet",
+          "palette": "crimson",
+          "crest_palette": "metal_gold"
+        },
+        {
+          "id": "indigo",
+          "label": "Индиго",
+          "shape": "helmet",
+          "palette": "indigo",
+          "crest_palette": "metal_gold"
+        },
+        {
+          "id": "gold",
+          "label": "Золото",
+          "shape": "helmet",
+          "palette": "gold",
+          "crest_palette": "metal_silver"
+        },
+        {
+          "id": "bone",
+          "label": "Белый",
+          "shape": "helmet",
+          "palette": "bone",
+          "crest_palette": "metal_crimson"
+        },
+        {
+          "id": "moss",
+          "label": "Зелёный",
+          "shape": "helmet",
+          "palette": "moss",
+          "crest_palette": "metal_gold"
+        },
+        {
+          "id": "walnut",
+          "label": "Орех",
+          "shape": "helmet",
+          "palette": "walnut",
+          "crest_palette": "metal_gold"
+        },
+        {
+          "id": "teal",
+          "label": "Бирюза",
+          "shape": "helmet",
+          "palette": "teal",
+          "crest_palette": "metal_gold"
+        },
+        {
+          "id": "violet",
+          "label": "Фиолетовый",
+          "shape": "helmet",
+          "palette": "violet",
+          "crest_palette": "metal_gold"
+        },
+        {
+          "id": "steel",
+          "label": "Сталь",
+          "shape": "helmet",
+          "palette": "steel",
+          "crest_palette": "metal_crimson"
+        },
+        {
+          "id": "ember",
+          "label": "Огненный",
+          "shape": "helmet",
+          "palette": "ember",
+          "crest_palette": "metal_silver"
+        },
+        {
+          "id": "rose",
+          "label": "Розовый",
+          "shape": "helmet",
+          "palette": "rose",
+          "crest_palette": "metal_silver"
+        }
+      ]
+    },
+    {
+      "id": "lower",
+      "label": "Защита лица",
+      "variants": [
+        {
+          "id": "none",
+          "label": "Открыто"
+        },
+        {
+          "id": "menpo",
+          "label": "Маска",
+          "shape": "lower_menpo",
+          "palette": "@crest"
+        },
+        {
+          "id": "scarf",
+          "label": "Шарф",
+          "shape": "lower_scarf",
+          "palette": "@crest"
+        },
+        {
+          "id": "nodowa",
+          "label": "Нагрудник",
+          "shape": "lower_nodowa",
+          "palette": "@helmet"
+        },
+        {
+          "id": "oni",
+          "label": "Оскал",
+          "shape": "lower_oni",
+          "palette": "@crest"
+        },
+        {
+          "id": "beard",
+          "label": "Борода",
+          "shape": "lower_beard",
+          "palette": "@crest"
+        },
+        {
+          "id": "hanbo",
+          "label": "Полумаска",
+          "shape": "lower_hanbo",
+          "palette": "@crest"
+        }
+      ]
+    },
+    {
+      "id": "crest",
+      "label": "Гребень",
+      "variants": [
+        {
+          "id": "none",
+          "label": "Без гребня"
+        },
+        {
+          "id": "kuwagata",
+          "label": "Рога",
+          "shape": "crest_kuwagata",
+          "palette": "@crest"
+        },
+        {
+          "id": "mikazuki",
+          "label": "Полумесяц",
+          "shape": "crest_mikazuki",
+          "palette": "@crest"
+        },
+        {
+          "id": "nichirin",
+          "label": "Солнце",
+          "shape": "crest_nichirin",
+          "palette": "@crest"
+        },
+        {
+          "id": "tateita",
+          "label": "Пластина",
+          "shape": "crest_tateita",
+          "palette": "@crest"
+        },
+        {
+          "id": "juji",
+          "label": "Крест",
+          "shape": "crest_juji",
+          "palette": "@crest"
+        },
+        {
+          "id": "aoi",
+          "label": "Листья",
+          "shape": "crest_aoi",
+          "palette": "@crest"
+        },
+        {
+          "id": "kaen",
+          "label": "Пламя",
+          "shape": "crest_kaen",
+          "palette": "@crest"
+        },
+        {
+          "id": "mitsumata",
+          "label": "Трезубец",
+          "shape": "crest_mitsumata",
+          "palette": "@crest"
+        },
+        {
+          "id": "hoshi",
+          "label": "Звезда",
+          "shape": "crest_hoshi",
+          "palette": "@crest"
+        },
+        {
+          "id": "tsuno",
+          "label": "Рог",
+          "shape": "crest_tsuno",
+          "palette": "@crest"
+        },
+        {
+          "id": "hane",
+          "label": "Перо",
+          "shape": "crest_hane",
+          "palette": "@crest"
+        },
+        {
+          "id": "tsubasa",
+          "label": "Крылья",
+          "shape": "crest_tsubasa",
+          "palette": "@crest"
+        },
+        {
+          "id": "hoko",
+          "label": "Копьё",
+          "shape": "crest_hoko",
+          "palette": "@crest"
+        }
+      ]
+    }
+  ],
+  "belts": [
+    {
+      "id": "gi",
+      "label": "Белый пояс",
+      "frame": "wood"
+    },
+    {
+      "id": "yu",
+      "label": "Жёлтый пояс",
+      "frame": "bamboo"
+    },
+    {
+      "id": "jin",
+      "label": "Зелёный пояс",
+      "frame": "copper"
+    },
+    {
+      "id": "rei",
+      "label": "Коричневый пояс",
+      "frame": "jade"
+    },
+    {
+      "id": "makoto",
+      "label": "Чёрный пояс",
+      "frame": "steel"
+    },
+    {
+      "id": "meiyo",
+      "label": "Красно-белый пояс",
+      "frame": "gold"
+    },
+    {
+      "id": "chugi",
+      "label": "Красный пояс",
+      "frame": "dragon"
+    },
+    {
+      "id": "jin iii",
+      "label": "Зелёный пояс",
+      "frame": "jade"
+    },
+    {
+      "id": "meiyo iii",
+      "label": "Красно-белый пояс",
+      "frame": "goldred"
+    }
+  ],
+  "frames": [
+    {
+      "id": "wood",
+      "label": "Деревянная рамка"
+    },
+    {
+      "id": "bamboo",
+      "label": "Бамбуковая рамка"
+    },
+    {
+      "id": "copper",
+      "label": "Медная рамка"
+    },
+    {
+      "id": "steel",
+      "label": "Стальная рамка с сапфирами"
+    },
+    {
+      "id": "gold",
+      "label": "Золотая рамка с сакурой"
+    },
+    {
+      "id": "dragon",
+      "label": "Рамка с драконами"
+    },
+    {
+      "id": "jade",
+      "label": "Нефритовая рамка"
+    },
+    {
+      "id": "goldred",
+      "label": "Золотая рамка с красным лаком"
+    }
+  ],
+  "forbid": [
+    {
+      "background": "sun",
+      "helmet": "gold"
+    },
+    {
+      "background": "bamboo",
+      "helmet": "moss"
+    },
+    {
+      "background": "sakura",
+      "helmet": "rose"
+    },
+    {
+      "background": "sun",
+      "helmet": "ember"
+    },
+    {
+      "background": "fuji",
+      "helmet": "violet"
+    },
+    {
+      "background": "fuji",
+      "helmet": "steel"
+    },
+    {
+      "background": "night",
+      "helmet": "lacquer"
+    },
+    {
+      "background": "night",
+      "helmet": "indigo"
+    },
+    {
+      "background": "night",
+      "helmet": "moss"
+    },
+    {
+      "background": "night",
+      "helmet": "violet"
+    },
+    {
+      "background": "night",
+      "helmet": "steel"
+    },
+    {
+      "background": "ocean",
+      "helmet": "teal"
+    },
+    {
+      "background": "ocean",
+      "helmet": "steel"
+    },
+    {
+      "background": "ember",
+      "helmet": "walnut"
+    },
+    {
+      "background": "ember",
+      "helmet": "ember"
+    },
+    {
+      "background": "plum",
+      "helmet": "lacquer"
+    },
+    {
+      "background": "plum",
+      "helmet": "violet"
+    },
+    {
+      "background": "plum",
+      "helmet": "steel"
+    },
+    {
+      "background": "snow",
+      "helmet": "bone"
+    }
+  ]
+}

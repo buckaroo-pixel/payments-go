@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тихий дом — магазин вещей для дома</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; color: #252a20; background: #f9f7f0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  h1, h2, h3, .brand { font-family: Georgia, serif; font-weight: normal; }
+  a { color: inherit; }
+  button { font: inherit; cursor: pointer; }
+  :focus-visible { outline: 3px solid #a36945; outline-offset: 4px; }
+  .wrap { width: min(1200px, calc(100% - 64px)); margin-inline: auto; }
+  header { border-bottom: 1px solid #e6e1d5; }
+  nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px; }
+  .brand { text-decoration: none; font-size: 30px; letter-spacing: -.05em; }
+  .nav-link { text-decoration: none; font-size: 14px; }
+  .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; border-radius: 6px; padding: 11px 16px; text-decoration: none; font-weight: 650; font-size: 14px; }
+  .outline { color: inherit; background: transparent; border-color: #bfbbae; }
+  .outline:hover { background: #eeeadf; }
+  .primary { color: #fff; background: #394631; }
+  .primary:hover { background: #4a5941; }
+  .hero { display: grid; grid-template-columns: 1fr 1.12fr; margin-top: 30px; background: #e8e9dc; border-radius: 12px; overflow: hidden; }
+  .hero-copy { align-self: center; padding: clamp(30px, 5vw, 72px); }
+  h1 { font-size: clamp(42px, 5.65vw, 77px); line-height: .98; letter-spacing: -.062em; margin: 0; }
+  .hero p { color: #485043; line-height: 1.6; margin: 20px 0 25px; max-width: 32ch; }
+  .photo { background-image: url('/shop.png'); background-size: 200% 200%; background-repeat: no-repeat; }
+  .hero-photo { background-position: right bottom; min-height: 360px; }
+  .catalog { padding: 56px 0 64px; }
+  .catalog h2 { font-size: clamp(35px, 4vw, 52px); letter-spacing: -.045em; margin: 0 0 22px; }
+  .catalog-tools { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 22px; }
+  .catalog-tools label { display: grid; gap: 6px; font-size: 14px; }
+  .catalog-tools label:first-child { flex: 1 1 240px; }
+  .catalog-tools input, .catalog-tools select { width: 100%; font: inherit; color: inherit; background: #fffdf7; border: 1px solid #bfbbae; border-radius: 6px; padding: 11px 12px; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+  .card { border: 1px solid #e6e1d5; border-radius: 10px; overflow: hidden; background: #fffdf7; }
+  .card .photo { aspect-ratio: 1; background-color: #e8e9dc; }
+  .card .photo:not(.mug, .throw, .candle) { background-image: url('/catalog-photos.png'); background-size: 400% 300%; }
+  .mug { background-position: left top; }
+  .throw { background-position: right top; }
+  .candle { background-position: left bottom; }
+  .espresso { background-position: 0 0; }
+  .bowl { background-position: 33.333% 0; }
+  .plate { background-position: 66.667% 0; }
+  .pitcher { background-position: 100% 0; }
+  .napkin { background-position: 0 50%; }
+  .towel { background-position: 33.333% 50%; }
+  .tablecloth { background-position: 66.667% 50%; }
+  .pine-candle { background-position: 100% 50%; }
+  .vanilla-candle { background-position: 0 100%; }
+  .candleholder { background-position: 33.333% 100%; }
+  .evening { background-position: 66.667% 100%; }
+  .card-copy { padding: 18px; }
+  .card h3 { font-size: 25px; margin: 0; }
+  .card p { font-size: 14px; color: #585b50; margin: 7px 0 18px; }
+  .card-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+  footer { padding-block: 20px; border-top: 1px solid #e6e1d5; color: #585b50; font-size: 14px; }
+  @keyframes reveal { from { opacity: 0; transform: translateY(10px); } }
+  @media (prefers-reduced-motion: no-preference) {
+    .hero, dialog[open] { animation: reveal .32s ease-out; }
+    .card { transition: transform .2s ease, box-shadow .2s ease; }
+    .card:focus-within { box-shadow: 0 8px 24px #292c241a; }
+    .button { transition: background-color .18s ease, transform .18s ease; }
+    .button:active { transform: scale(.97); }
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .card:hover { transform: translateY(-4px); box-shadow: 0 8px 24px #292c241a; }
+  }
+  dialog { width: min(460px, calc(100% - 32px)); padding: 24px; border: 0; border-radius: 12px; background: #fffdf7; color: inherit; box-shadow: 0 20px 80px #292c2440; }
+  dialog::backdrop { background: #21251db0; }
+  .dialog-head, .basket-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .dialog-head h2 { margin: 0; font-size: 34px; }
+  .basket-item { margin-block: 20px; padding-block: 14px; border-block: 1px solid #e6e1d5; }
+  .basket-item p { margin: 4px 0 0; }
+  .basket-quantity { display: flex; align-items: center; gap: 8px; }
+  .basket-quantity button { min-width: 40px; padding: 8px; }
+  .basket-quantity button:disabled { opacity: .5; cursor: default; }
+  [hidden] { display: none !important; }
+  @media (max-width: 760px) {
+    .wrap { width: calc(100% - 32px); }
+    .hero { grid-template-columns: 1fr; }
+    .hero-photo { min-height: 0; aspect-ratio: 3 / 2; }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  }
+  @media (max-width: 490px) {
+    .nav-link { display: none; }
+    .grid { grid-template-columns: 1fr; }
+    .catalog { padding-block: 36px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <nav class="wrap" aria-label="Основное меню">
+    <a class="brand" href="/">Тихий дом</a>
+    <a class="nav-link" href="#catalog">Каталог</a>
+    <button class="button outline" id="open-basket" type="button">Корзина <span id="count">0</span></button>
+  </nav>
+</header>
+<main class="wrap">
+  <section class="hero" aria-labelledby="title">
+    <div class="hero-copy">
+      <h1 id="title">Вещи для тихих вечеров</h1>
+      <p>Керамика, натуральный текстиль и мягкий свет для дома.</p>
+      <a class="button primary" href="#catalog">Смотреть каталог <span aria-hidden="true">↓</span></a>
+    </div>
+    <div class="photo hero-photo" role="img" aria-label="Керамическая кружка, плед и свеча на деревянном столе"></div>
+  </section>
+  <section class="catalog" id="catalog" aria-labelledby="catalog-title">
+    <h2 id="catalog-title">Каталог</h2>
+    <div class="catalog-tools">
+      <label>Поиск по каталогу<input id="catalog-search" type="search" placeholder="Например, кружка"></label>
+      <label>Сортировка по цене<select id="catalog-sort">
+        <option value="default">По умолчанию</option>
+        <option value="asc">Сначала дешевле</option>
+        <option value="desc">Сначала дороже</option>
+      </select></label>
+    </div>
+    <p id="catalog-empty" role="status" hidden>Товары не найдены. Попробуйте изменить запрос.</p>
+    <div class="grid">
+      {{range .Catalog}}
+      <article class="card" data-price="{{.Price}}">
+        <div class="photo {{.Photo}}" aria-hidden="true"></div>
+        <div class="card-copy">
+          <h3>{{.Name}}</h3>
+          <p>{{.Description}}</p>
+          <div class="card-bottom"><strong>{{.DisplayPrice}}</strong><button class="button outline" type="button" data-order="{{.ID}}">В корзину</button></div>
+        </div>
+      </article>
+      {{end}}
+    </div>
+  </section>
+</main>
+<footer><div class="wrap">{{if eq .Gateway "yookassa_live"}}Оплата через ЮKassa{{else}}Демонстрационный магазин · Тестовая оплата{{end}}</div></footer>
+<dialog id="basket" aria-labelledby="basket-title">
+  <div class="dialog-head">
+    <h2 id="basket-title">Корзина</h2>
+    <form method="dialog"><button class="button outline">Продолжить покупки</button></form>
+  </div>
+  <p id="empty">Корзина пуста.</p>
+  <div id="selection" hidden>
+    <div id="basket-items"></div>
+    <p role="status">Итого <strong id="basket-total"></strong></p>
+    <a class="button primary" id="checkout-link">Перейти к оплате</a>
+  </div>
+</dialog>
+<template id="basket-row">
+  <div class="basket-item">
+    <div><strong></strong><p></p></div>
+    <div class="basket-quantity">
+      <button class="button outline" type="button">−</button>
+      <span></span>
+      <button class="button outline" type="button">+</button>
+    </div>
+  </div>
+</template>
+<script>
+  const basket = document.getElementById('basket');
+  const items = [...document.querySelectorAll('[data-order]')];
+  const checkoutLink = document.getElementById('checkout-link');
+  const cartKey = 'shop-cart';
+  let cartToken = sessionStorage.getItem('shop-cart-token') || crypto.randomUUID();
+  const savedCart = JSON.parse(sessionStorage.getItem(cartKey) || '{}');
+  const oldItem = sessionStorage.getItem('shop-order');
+  const cart = new Map(items.map(item => {
+    const id = item.dataset.order;
+    return [id, savedCart[id] ?? Number(id === oldItem)];
+  }));
+  sessionStorage.removeItem('shop-order');
+  const money = new Intl.NumberFormat('ru-RU', {style: 'currency', currency: 'RUB', maximumFractionDigits: 0});
+  const search = document.getElementById('catalog-search');
+  const sort = document.getElementById('catalog-sort');
+  const grid = document.querySelector('.grid');
+  const cards = [...grid.children];
+  const sortKey = 'shop-catalog-sort';
+  const savedSort = sessionStorage.getItem(sortKey);
+  if ([...sort.options].some(option => option.value === savedSort)) sort.value = savedSort;
+
+  function renderCatalog() {
+    const terms = search.value.toLocaleLowerCase('ru').trim().split(/\s+/).filter(Boolean);
+    const sorted = [...cards];
+    if (sort.value !== 'default') {
+      const direction = sort.value === 'asc' ? 1 : -1;
+      sorted.sort((first, second) => direction * (Number(first.dataset.price) - Number(second.dataset.price)));
+    }
+    let matches = 0;
+    for (const card of sorted) {
+      const description = card.querySelector('.card-copy').textContent.toLocaleLowerCase('ru');
+      card.hidden = !terms.every(term => description.includes(term));
+      if (!card.hidden) matches++;
+      grid.append(card);
+    }
+    document.getElementById('catalog-empty').hidden = matches > 0;
+  }
+
+  search.addEventListener('input', renderCatalog);
+  sort.addEventListener('change', () => {
+    sessionStorage.setItem(sortKey, sort.value);
+    renderCatalog();
+  });
+  renderCatalog();
+
+  function renderBasket() {
+    const rows = document.getElementById('basket-items');
+    const template = document.getElementById('basket-row');
+    const quantities = new URLSearchParams();
+    let count = 0;
+    let total = 0;
+    rows.replaceChildren();
+    for (const item of items) {
+      const id = item.dataset.order;
+      const quantity = cart.get(id);
+      if (!quantity) continue;
+      const card = item.closest('.card');
+      const name = card.querySelector('h3').textContent;
+      const subtotal = Number(card.dataset.price) * quantity;
+      const row = template.content.cloneNode(true);
+      const [minus, plus] = row.querySelectorAll('button');
+      row.querySelector('strong').textContent = name;
+      row.querySelector('p').textContent = money.format(subtotal);
+      row.querySelector('span').textContent = quantity;
+      minus.setAttribute('aria-label', 'Убрать одну позицию: ' + name);
+      plus.setAttribute('aria-label', 'Добавить ещё одну позицию: ' + name);
+      plus.disabled = quantity >= 99;
+      minus.addEventListener('click', () => changeQuantity(id, -1, 0));
+      plus.addEventListener('click', () => changeQuantity(id, 1, 1));
+      rows.append(row);
+      quantities.set(id, quantity);
+      count += quantity;
+      total += subtotal;
+    }
+    document.getElementById('count').textContent = count;
+    document.getElementById('selection').hidden = !count;
+    document.getElementById('empty').hidden = Boolean(count);
+    document.getElementById('basket-total').textContent = money.format(total);
+    quantities.set('cart', cartToken);
+    checkoutLink.href = '/checkout?' + quantities.toString();
+    sessionStorage.setItem(cartKey, JSON.stringify(Object.fromEntries([...cart].filter(([, quantity]) => quantity > 0))));
+    sessionStorage.setItem('shop-cart-token', cartToken);
+  }
+
+  function changeQuantity(id, delta, focusIndex) {
+    const itemIndex = [...cart].filter(([, quantity]) => quantity > 0).findIndex(([product]) => product === id);
+    cart.set(id, Math.max(0, Math.min(99, cart.get(id) + delta)));
+    cartToken = crypto.randomUUID();
+    renderBasket();
+    if (focusIndex === undefined) return;
+    const row = document.getElementById('basket-items').children[itemIndex];
+    const button = row?.querySelectorAll('button')[focusIndex];
+    (button && !button.disabled ? button : row?.querySelector('button') || basket.querySelector('form button')).focus();
+  }
+
+  document.getElementById('open-basket').addEventListener('click', () => basket.showModal());
+  items.forEach(item => item.addEventListener('click', () => {
+    changeQuantity(item.dataset.order, 1);
+    basket.showModal();
+  }));
+  renderBasket();
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && sessionStorage.getItem('shop-cart-token') !== cartToken) location.reload();
+  });
+</script>
+</body>
+</html>

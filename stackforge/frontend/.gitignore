@@ -1,0 +1,16 @@
+# Зависимости
+/node_modules
+
+# Сборка Next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Переменные окружения
+.env*
+
+# Прочее
+.DS_Store
+*.pem
+npm-debug.log*

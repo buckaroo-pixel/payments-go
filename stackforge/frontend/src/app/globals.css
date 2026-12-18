@@ -1,0 +1,394 @@
+@import "tailwindcss";
+/* tw-animate-css — преемник tailwindcss-animate для Tailwind v4: тот читает
+   plugins из tailwind.config.js, которого в проекте нет (чисто CSS-first
+   конфиг через @theme), поэтому utility-классы animate-in/fade-in/zoom-in-95/
+   slide-in-from-* у shadcn-примитивов (tooltip/dropdown/select/sheet и т.д.)
+   ничего не генерировали — открытие/закрытие происходило мгновенно, без
+   анимации, тихо и без ошибки сборки (см. CLAUDE.md, "Анимации"). */
+@import "tw-animate-css";
+
+/* tw-animate-css не глушит prefers-reduced-motion сама — ни одна анимация
+   Radix (диалог/тултип/дропдаун/поповер/шторка/тост) до её подключения не
+   работала, поэтому это правило раньше нечего было проверять. .animate-in/
+   .animate-out — общий вход всех enter/exit-переходов плагина (см. dist/
+   tw-animate.css: --animate-in резолвится в keyframe enter, --animate-out —
+   в exit), гасим оба разом, а не каждый fade-in/zoom-in/slide-in-from-*
+   по отдельности. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-in,
+  .animate-out {
+    animation: none !important;
+  }
+}
+
+/*
+ * Палитра — из фактических brand-ассетов (docs/brand/svg/*.svg), не
+ * придумана заново: три шеврона логотипа снизу вверх — indigo → pink →
+ * ember, "Stack" (уровни) поднимаются к "Forge" (искра мастерства).
+ * Ember — единственный акцент для интерактивных элементов (CLAUDE.md,
+ * "один акцентный цвет... скупо"); indigo/pink — статусные и брендовые
+ * акценты, не на каждой кнопке.
+ *
+ * Тема переключается классом .dark на <html> (next-themes), а не
+ * prefers-color-scheme напрямую — next-themes сам ставит/снимает класс
+ * и для выбора "системная", так что второй источник правды не нужен.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+/* kbd: — контур фокуса только при навигации с клавиатуры. Режим ставит
+   shared/ui/InputModality (<html data-input="keyboard"> по Tab/стрелкам,
+   снимается любым нажатием мыши/касанием). Заменяет focus-visible: в
+   примитивах: после клика мышью рамки нет, при Tab — есть. kbd-within: —
+   то же для контейнера, внутри которого сфокусирован элемент. */
+@custom-variant kbd (&:where(html[data-input="keyboard"] *):focus-visible);
+@custom-variant kbd-within (&:where(html[data-input="keyboard"] *):has(:focus-visible));
+
+/* Плавный скролл к якорям (#how, #features и т.п.) — без него переход по
+   ссылке из подвала/hero сразу телепортирует страницу вместо прокрутки. */
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+:root {
+  /* Нейтральный ряд выведен из тона индиго (~242°, хрома 2-5%), не из zinc —
+     см. CLAUDE.md, "Дизайн-система". */
+  --background: #f0f0fa;
+  --foreground: #17171f;
+  --surface: #ffffff;
+  --surface-muted: #e7e7f5;
+  --border: #d8d8eb;
+  --muted-foreground: #5c5c78;
+
+  --brand-indigo: #312e81;
+  --brand-pink: #db2777;
+  --brand-ember: #fb923c;
+
+  /* brand-soft/state-soft — мягкие фоны под индиго/pink (подсветка активного
+     пункта меню, своей строки лидерборда, плашек статуса), не производные
+     через opacity — у shadcn/ui это разные CSS-переменные, не /10 от базового
+     тона. Используются напрямую (bg-brand-soft, bg-state-soft), НЕ через
+     shadcn-алиас --accent — тот остаётся нейтральным (см. ниже). */
+  --brand-soft: #e4e4f8;
+  --state-soft: #fae5ef;
+
+  --accent: var(--brand-ember);
+  /* Текст на ember (CTA) — почти чёрный нейтральный, как основной текст. */
+  --accent-foreground: #17171f;
+
+  --danger: #dc2626;
+  --success: #16a34a;
+  /* Тёмная панель кода (CodePane) — одинаковая в обеих темах, не зависит от
+     --background: терминал/вывод чекера/дифф остаются чёрным экраном
+     независимо от темы приложения, как у любого настоящего терминала. */
+  --code: #15151e;
+  /* Подсветка синтаксиса на панели кода — одна на обе темы, как и сама
+     панель. Тона выведены из фирменных ролей, осветлённых под тёмный фон:
+     ключевые слова — индиго, вызовы — ember, числа — pink, встроенные —
+     бирюза; скобки и знаки — приглушённые, чтобы не шумели. */
+  --syntax-keyword: #a5b4fc;
+  --syntax-function: #fdba74;
+  --syntax-number: #f9a8d4;
+  --syntax-builtin: #5eead4;
+  --syntax-punctuation: #7c7c94;
+
+  /* Радиус — плоский, 4px, везде. Единственное исключение — левый верхний
+     угол панели рабочей области (16px), это литерал rounded-tl-2xl в
+     AppShell, не токен (см. CLAUDE.md, "Дизайн-система" → "Форма"). */
+  --radius: 0.25rem;
+}
+
+.dark {
+  --background: #0b0b16;
+  --foreground: #f2f2f7;
+  --surface: #121220;
+  --surface-muted: #1a1a2e;
+  --border: #28283f;
+  --muted-foreground: #a3a3bf;
+
+  /* ember/danger/success чуть смещены в сторону светлее/менее насыщенного,
+     чтобы не терять контраст и не "гудеть" на тёмном фоне — сам оттенок
+     (брендовый ember) не меняем, только яркость/акцентный foreground.
+     indigo/pink — тот же приём, но заметнее: #312e81/#db2777 почти
+     неотличимы от тёмного фона (--surface: #14141c и т.п.), поэтому как
+     акцент (текст/иконки/бордеры) в тёмной теме используется осветлённый
+     инвертированный тон, а не тот же оттенок, что в светлой. */
+  --brand-indigo: #818cf8;
+  --brand-pink: #f472b6;
+  --brand-ember: #fb9d4b;
+  --brand-soft: #1d1d3d;
+  --state-soft: #35192b;
+  --accent-foreground: #17171f;
+  --danger: #f87171;
+  --success: #4ade80;
+  --code: #08080c;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-muted-foreground: var(--muted-foreground);
+
+  /* Ролевые алиасы поверх тех же переменных — весь код обращается к роли
+     (brand/state/primary), а не к названию цвета (brand-indigo/brand-pink/
+     brand-ember) — см. CLAUDE.md, "Дизайн-система". Старые классы убраны
+     вместе с последним непортированным экраном (Этап 3, "Шаг 9") — ни одной
+     ссылки на brand-indigo/brand-pink/brand-ember в коде больше нет. */
+  --color-brand: var(--brand-indigo);
+  --color-brand-soft: var(--brand-soft);
+  --color-state: var(--brand-pink);
+  --color-state-soft: var(--state-soft);
+
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-code: var(--code);
+  --color-syntax-keyword: var(--syntax-keyword);
+  --color-syntax-function: var(--syntax-function);
+  --color-syntax-number: var(--syntax-number);
+  --color-syntax-builtin: var(--syntax-builtin);
+  --color-syntax-punctuation: var(--syntax-punctuation);
+
+  /* Semantic-алиасы под shadcn/ui — переиспользуют уже существующие
+     брендовые токены выше, а не заводят отдельную палитру.
+     Важно: в конвенции shadcn "accent" — это нейтральный hover/focus-тон
+     (используется в Button variant=ghost/outline, DropdownMenuItem и т.д.),
+     а не брендовый акцент. Брендовый ember — это --primary (единственный
+     цвет для настоящих CTA, см. CLAUDE.md "один акцентный цвет... скупо");
+     --accent здесь намеренно нейтральный, чтобы не заливать ember каждый
+     hover в интерфейсе. */
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-foreground);
+  --color-secondary: var(--surface-muted);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--surface-muted);
+  --color-accent: var(--surface-muted);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: #ffffff;
+  --color-card: var(--surface);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--foreground);
+  --color-input: var(--border);
+  --color-ring: var(--brand-indigo);
+
+  /* Плоская шкала от единственного --radius (4px): lg=radius,
+     md=radius-2px, sm=radius-4px; xl (Card и т.п. по умолчанию у shadcn — 12px) тоже
+     схлопнут в тот же плоский радиус, исключений для карточек нет. */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius);
+
+  --font-sans: var(--font-liter);
+  --font-mono: var(--font-jetbrains-mono);
+
+  /* Единая ширина контента на весь сайт (шапка, лендинг, дашборд/курсы/
+     админка через shared/ui/PageContainer) — один токен вместо повторения
+     max-w-5xl в десятке файлов, чтобы поменять ширину можно было в одном
+     месте. Даёт утилиту max-w-content. */
+  --container-content: 87.5rem; /* 1400px */
+}
+
+/* Tailwind v4 рисует `border` без явного цвета цветом текста (currentColor),
+   в отличие от v3 — без этого правила каждая рамка карточки, таблицы и
+   кнопки выходила почти чёрной вместо нейтральной --border. */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-border);
+  }
+}
+
+/* Нажатие на кликабельное не оставляет выделения: нет цветной вспышки
+   касания на мобильных и не выделяется текст на кнопках и ролях-«кнопках». */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+summary,
+[role="button"],
+[role="tab"],
+[role="menuitem"],
+[role="option"],
+[role="switch"],
+[role="checkbox"] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@layer base {
+  /* Контур браузера по умолчанию не нужен: при навигации с клавиатуры ссылкам и
+     прочим фокусируемым элементам без собственных стилей рисуем общий. */
+  :focus-visible {
+    outline: none;
+  }
+
+  html[data-input="keyboard"] :is(a, summary, [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  /* Liter существует только в начертании 400 — запрещаем браузеру
+     подделывать жирность (font-bold/font-medium на Liter иначе рисовали бы
+     фальшивый болд, см. CLAUDE.md, "Дизайн-система"). Иерархия строится
+     размером и моноширинным жирным JetBrains Mono, не весом Liter. */
+  font-synthesis-weight: none;
+  /* Числа в таблицах/лидерборде не должны "плясать" при обновлении. */
+  font-variant-numeric: tabular-nums;
+}
+
+/* Точечная подложка рабочей области каркаса (AppShell) — не экранов;
+   экраны урока и дуэли идут без нее (full-bleed). */
+.blueprint {
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-position: -1px -1px;
+}
+
+/*
+ * Анимации для лендинга (src/views/landing) — сознательно plain CSS, а не
+ * framer-motion/gsap: на весь проект нужен ровно один анимированный экран,
+ * тянуть библиотеку ради него не стоит (см. CLAUDE.md — не добавлять
+ * зависимость без конкретной причины). Scroll-reveal — через
+ * IntersectionObserver в shared/ui/Reveal.tsx, здесь — только keyframes,
+ * которым нужен CSS-движок (бесконечный скролл, мигающий курсор).
+ */
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    /* -1/3, а не -50% — лента дублирует контент трижды (см. FeatureTicker),
+       так на любой ширине экрана видимая область всегда занята содержимым,
+       без риска пустого места на очень широких мониторах. */
+    transform: translateX(-33.3333%);
+  }
+}
+
+@keyframes blink-caret {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+.animate-marquee {
+  animation: marquee 34s linear infinite;
+}
+
+/* Вторая лента перед подвалом — те же keyframes, но в другую сторону:
+   reverse экономит второй набор keyframes ради зеркального направления. */
+.animate-marquee-reverse {
+  animation: marquee 34s linear infinite reverse;
+}
+
+.animate-blink-caret {
+  animation: blink-caret 1s step-end infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee,
+  .animate-marquee-reverse,
+  .animate-blink-caret {
+    animation: none;
+  }
+  /* Индикатор "Stacky печатает…" (widgets/stacky-chat) — утилита Tailwind
+     core, не из tw-animate-css, поэтому .animate-in/.animate-out её не гасят. */
+  .animate-pulse {
+    animation: none;
+  }
+}
+
+/* Подсветка синтаксиса в блоках кода (rehype-highlight / highlight.js).
+   Панель кода тёмная в обеих темах, поэтому цвета токенов общие. */
+.hljs-comment,
+.hljs-quote {
+  color: #71717a;
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-doctag,
+.hljs-meta .hljs-keyword {
+  color: #818cf8;
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+  color: #4ade80;
+}
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: #fb9d4b;
+}
+.hljs-title,
+.hljs-title.function_,
+.hljs-section {
+  color: #f472b6;
+}
+.hljs-built_in,
+.hljs-type,
+.hljs-class .hljs-title,
+.hljs-title.class_ {
+  color: #67e8f9;
+}
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-property {
+  color: #fca5a5;
+}
+.hljs-meta,
+.hljs-deletion {
+  color: #a1a1aa;
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 500;
+}
+
+/* Печать сертификата: на листе остаётся только .certificate (каркас, сайдбар и
+   шапка скрыты), без фоновой сетки; лист А4 альбомный. */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+  body * {
+    visibility: hidden;
+  }
+  .certificate,
+  .certificate * {
+    visibility: visible;
+  }
+  .certificate {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    justify-content: center;
+  }
+}

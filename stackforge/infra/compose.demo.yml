@@ -1,0 +1,14 @@
+# Local demo only. Never include this override on a public server.
+services:
+  core-api:
+    environment:
+      PAYMENT_PROVIDER: dev
+      PAYMENT_WEBHOOK_SECRET: ""
+  web:
+    environment:
+      PAYMENTS_URL: http://api:8080
+    networks: [default, payments_demo]
+networks:
+  payments_demo:
+    external: true
+    name: sf-course-pay_default

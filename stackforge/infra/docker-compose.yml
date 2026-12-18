@@ -1,0 +1,369 @@
+# Имя проекта зафиксировано явно — без него Compose берёт его из имени
+# директории с этим файлом (infra), и все контейнеры/тома называются
+# infra-web-1, infra-postgres-1 и т.д., что не отражает суть стека и не
+# зависит от структуры репозитория, а не от домена.
+name: stackforge
+
+services:
+  # --- Приложение ---
+
+  web:
+    build:
+      context: ../frontend
+      args:
+        NEXT_PUBLIC_TERMINAL_PROXY_URL: ${NEXT_PUBLIC_TERMINAL_PROXY_URL}
+    restart: unless-stopped
+    # init — node как PID 1 не обрабатывает SIGTERM и не собирает зомби.
+    init: true
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # WEB_BIND=127.0.0.1 — если перед web стоит TLS-прокси на этом же хосте и
+    # порт не должен быть виден снаружи; по умолчанию слушает на всех адресах.
+    ports:
+      - "${WEB_BIND:-0.0.0.0}:3000:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    environment:
+      NEXTAUTH_URL: ${NEXTAUTH_URL}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      CORE_API_URL: http://core-api:8080
+      # Коды подтверждения сайта для вебмастеров (необязательные): meta-теги в <head>.
+      GOOGLE_SITE_VERIFICATION: ${GOOGLE_SITE_VERIFICATION:-}
+      YANDEX_VERIFICATION: ${YANDEX_VERIFICATION:-}
+    depends_on:
+      - core-api
+
+  core-api:
+    build:
+      context: ../backend/core-api
+      target: core-api
+    restart: unless-stopped
+    # По SIGTERM: /readyz отвечает 503 (SHUTDOWN_DRAIN, по умолчанию 3 с), затем
+    # ждёт запросы в работе до SHUTDOWN_TIMEOUT (30 с) — отсюда запас в grace period.
+    stop_grace_period: 45s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    environment:
+      CORE_API_PORT: "8080"
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      JWT_SIGNING_SECRET: ${JWT_SIGNING_SECRET}
+      ORCHESTRATOR_URL: http://orchestrator:8081
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL}
+      # WayCRM для заявок на демо: пустые — отправка выключена.
+      CRM_URL: ${CRM_URL:-}
+      CRM_API_KEY: ${CRM_API_KEY:-}
+      # Движок Stacky — выбор явным ASSISTANT_LLM_PROVIDER, пустой/
+      # нераспознанный — ассистент отвечает "недоступен", не ошибка запуска.
+      ASSISTANT_LLM_PROVIDER: ${ASSISTANT_LLM_PROVIDER:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      OPENAICOMPAT_URL: ${OPENAICOMPAT_URL:-}
+      OPENAICOMPAT_API_KEY: ${OPENAICOMPAT_API_KEY:-}
+      OPENAICOMPAT_MODEL: ${OPENAICOMPAT_MODEL:-}
+      # Приём оплаты платформенных курсов (необязательно: пусто — оплата не подключена).
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-}
+      PAYMENT_API_URL: ${PAYMENT_API_URL:-}
+      PAYMENT_SHOP_ID: ${PAYMENT_SHOP_ID:-}
+      PAYMENT_SECRET_KEY: ${PAYMENT_SECRET_KEY:-}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USERNAME: ${SMTP_USERNAME}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+      SMTP_FROM: ${SMTP_FROM}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      orchestrator:
+        condition: service_started
+
+  # Все консьюмеры RabbitMQ, релей outbox→broker и фоновые тикеры (флаш
+  # счётчика лайков) — отдельный процесс, не HTTP. core-api сам в RabbitMQ
+  # не пишет и не читает: доменные события уходят в core.event_outbox в той
+  # же транзакции, что и агрегат, а публикацию в очередь и разбор событий
+  # делает только worker.
+  worker:
+    build:
+      context: ../backend/core-api
+      target: worker
+    restart: unless-stopped
+    # Дожидается начатых обработчиков событий (до SHUTDOWN_TIMEOUT, 30 с).
+    stop_grace_period: 45s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      RABBITMQ_URL: ${RABBITMQ_URL}
+      ORCHESTRATOR_URL: http://orchestrator:8081
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL}
+      # WayCRM для заявок на демо: пустые — отправка выключена.
+      CRM_URL: ${CRM_URL:-}
+      CRM_API_KEY: ${CRM_API_KEY:-}
+      # Движок Stacky — composition.Build общий для core-api и worker, поэтому
+      # worker тоже собирает модуль assistant при старте (своих роутов/
+      # консьюмеров у него нет).
+      ASSISTANT_LLM_PROVIDER: ${ASSISTANT_LLM_PROVIDER:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      OPENAICOMPAT_URL: ${OPENAICOMPAT_URL:-}
+      OPENAICOMPAT_API_KEY: ${OPENAICOMPAT_API_KEY:-}
+      OPENAICOMPAT_MODEL: ${OPENAICOMPAT_MODEL:-}
+      # Приём оплаты платформенных курсов (необязательно: пусто — оплата не подключена).
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-}
+      PAYMENT_API_URL: ${PAYMENT_API_URL:-}
+      PAYMENT_SHOP_ID: ${PAYMENT_SHOP_ID:-}
+      PAYMENT_SECRET_KEY: ${PAYMENT_SECRET_KEY:-}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USERNAME: ${SMTP_USERNAME}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+      SMTP_FROM: ${SMTP_FROM}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      orchestrator:
+        condition: service_started
+
+  # Разовый запуск миграций схемы core перед стартом core-api. Единственный
+  # способ менять схему БД — новый файл в migrations/, никаких ручных ALTER.
+  migrate:
+    image: migrate/migrate:v4.19.1
+    restart: "no"
+    volumes:
+      - ../migrations:/migrations:ro
+    command:
+      [
+        "-path", "/migrations",
+        "-database", "${DATABASE_URL}",
+        "up",
+      ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  orchestrator:
+    build:
+      context: ../backend/orchestrator
+    restart: unless-stopped
+    stop_grace_period: 45s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    # Сокет Docker напрямую не монтируется: orchestrator ходит в Docker через
+    # docker-proxy (только контейнеры, exec, образы и сети) по отдельной сети.
+    networks:
+      - default
+      - docker-api
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    environment:
+      DOCKER_HOST: tcp://docker-proxy:2375
+      ORCHESTRATOR_PORT: "8081"
+      REDIS_URL: ${REDIS_URL}
+      # Движок проверки кода — go-judge (сервис ниже).
+      GOJUDGE_URL: http://go-judge:5050
+      # Отдельная сеть песочниц, НЕ сеть стека: у студента настоящий шелл,
+      # из него не должно быть видно Postgres/Redis/RabbitMQ/core-api.
+      # orchestrator создаёт её сам (bridge без связи между контейнерами).
+      SANDBOX_NETWORK: stackforge-sandbox
+      # Лимиты одной песочницы — одна не должна класть весь сервер.
+      SANDBOX_MEMORY_MB: "512"
+      SANDBOX_CPUS: "1"
+      SANDBOX_PIDS: "256"
+      SANDBOX_IMAGE: stackforge/sandbox:latest
+    depends_on:
+      docker-proxy:
+        condition: service_started
+      redis:
+        condition: service_healthy
+      # service_started, а не healthy: без go-judge не работает только
+      # проверка кода, песочницы и core-api поднимаются и без него.
+      go-judge:
+        condition: service_started
+      # Образ песочниц должен быть собран до первой песочницы.
+      sandbox-image:
+        condition: service_completed_successfully
+
+  # Ограниченный доступ к Docker для orchestrator: проксирует только
+  # контейнеры, exec (терминал и чекеры), образы и сети; тома, swarm, build,
+  # system/info, secrets и прочее закрыты (403). Сокет монтируется только сюда,
+  # прокси слушает лишь в отдельной внутренней сети docker-api — её видит один
+  # orchestrator. Замена Docker на другой рантайм (Kata, Firecracker) — новая
+  # реализация порта Sandbox и смена адреса здесь, вызывающий код не меняется.
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    restart: unless-stopped
+    environment:
+      CONTAINERS: "1"
+      EXEC: "1"
+      IMAGES: "1"
+      NETWORKS: "1"
+      POST: "1"
+      LOG_LEVEL: warning
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - docker-api
+
+  # Сборка образа песочниц SSH-задач (sudo, curl, vim, готовая apt-база).
+  # Сервис запускать не нужно — он только строит образ stackforge/sandbox,
+  # который orchestrator берёт локально, и сразу завершается.
+  sandbox-image:
+    build:
+      context: ./sandbox
+    image: stackforge/sandbox:latest
+    entrypoint: ["true"]
+    restart: "no"
+
+  # --- Данные приложения ---
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
+    volumes:
+      - redis-data:/data
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # RabbitMQ — транспорт внутренних доменных событий core-api (гарантированная
+  # доставка через transactional outbox + дедупликация на потребителе).
+  # management-плагин — для отладки очередей.
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      - "127.0.0.1:15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # --- Исполнение кода ---
+  # go-judge — песочница для решений задач code_judge: запускает программу
+  # с лимитами (cgroup, namespace), сборку, кэш артефактов и вердикт делает
+  # orchestrator (модуль judge, adapters/out/gojudge). Образ свой — с
+  # компиляторами всех языков белого списка (infra/go-judge/Dockerfile).
+  # privileged — go-judge сам создаёт cgroup и namespace; cgroup: host —
+  # на cgroup v2 в собственном пространстве имён он не стартует. Порт
+  # наружу не публикуется: доступ только из сети стека (orchestrator), в
+  # сети песочниц SSH-задач его нет. shm_size — файловое хранилище go-judge
+  # (артефакты сборки в кэше и вывод программ) лежит в /dev/shm.
+  go-judge:
+    build:
+      context: ./go-judge
+    restart: unless-stopped
+    privileged: true
+    cgroup: host
+    shm_size: 512m
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5050/version"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # --- SSH-песочницы (курс DevOps) ---
+  # Терминал в браузере — свой мост WS<->PTY в orchestrator (см. модуль
+  # sandbox, adapters/in/http); terminal-proxy резолвит сессию через core-api и
+  # проксирует WebSocket дальше.
+
+  terminal-proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    volumes:
+      - ./nginx/terminal-proxy.conf:/etc/nginx/conf.d/default.conf:ro
+    # TERMINAL_BIND=127.0.0.1 — если TLS-прокси терминала на этом же хосте.
+    ports:
+      - "${TERMINAL_BIND:-0.0.0.0}:7681:7681"
+    depends_on:
+      - core-api
+      - orchestrator
+
+volumes:
+  postgres-data:
+  redis-data:
+  rabbitmq-data:
+
+# Имя зафиксировано явно (а не отдано автогенерации по имени директории),
+# чтобы orchestrator мог надёжно подключать песочницы в SANDBOX_NETWORK
+# независимо от того, как именно запущен `docker compose`.
+networks:
+  default:
+    name: stackforge
+  # Только docker-proxy <-> orchestrator; internal — без выхода наружу.
+  docker-api:
+    name: stackforge-docker-api
+    internal: true

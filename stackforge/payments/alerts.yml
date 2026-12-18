@@ -1,0 +1,17 @@
+groups:
+  - name: payments
+    rules:
+      - alert: PaymentNeedsReview
+        expr: payments_by_status{status="review"} > 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: 'Payment result requires reconciliation'}
+      - alert: PaymentBacklog
+        expr: payments_oldest_pending_seconds > 120
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: 'Payments have been pending for over two minutes'}
+      - alert: PaymentsAPIDown
+        expr: up{job="payments"} == 0
+        for: 1m
+        labels: {severity: critical}

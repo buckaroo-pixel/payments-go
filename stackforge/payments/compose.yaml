@@ -1,0 +1,101 @@
+x-app: &app
+  build: .
+  restart: unless-stopped
+  environment: &env
+    DATABASE_URL: postgres://demo:demo@postgres:5432/payments?sslmode=disable
+    REDIS_ADDR: redis:6379
+    AMQP_URL: amqp://demo:demo@rabbitmq:5672/
+    PROVIDER_URL: http://provider:8080/charge
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+    rabbitmq: {condition: service_healthy}
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demo
+      POSTGRES_DB: payments
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/001.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U demo -d payments']
+      interval: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 3s
+      retries: 20
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: demo
+      RABBITMQ_DEFAULT_PASS: demo
+    volumes: [rabbitdata:/var/lib/rabbitmq]
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 5s
+      retries: 30
+  api:
+    <<: *app
+    ports: ['127.0.0.1:18310:8080']
+    command: [api]
+    environment:
+      <<: *env
+      PAYMENT_GATEWAY: mock
+      YOOKASSA_SHOP_ID: ${YOOKASSA_SHOP_ID:-}
+      YOOKASSA_VAT_CODE: ${YOOKASSA_VAT_CODE:-}
+      YOOKASSA_PAYMENT_MODE: ${YOOKASSA_PAYMENT_MODE:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      DEMO_PHONE_CODES: ${DEMO_PHONE_CODES:-1}
+      SMS_GATEWAY_URL: ${SMS_GATEWAY_URL:-}
+      SMS_GATEWAY_TOKEN: ${SMS_GATEWAY_TOKEN:-}
+    volumes: [receipts:/receipts]
+  publisher:
+    <<: *app
+    command: [publisher]
+  worker:
+    <<: *app
+    command: [worker]
+    environment:
+      <<: *env
+      PAYMENT_GATEWAY: mock
+      YOOKASSA_SHOP_ID: ${YOOKASSA_SHOP_ID:-}
+      YOOKASSA_SECRET_KEY: ${YOOKASSA_SECRET_KEY:-}
+      SMTP_ADDR: ${SMTP_ADDR:-mailpit:1025}
+      SMTP_FROM: ${SMTP_FROM:-receipts@payments.example}
+      SMTP_SECURITY: ${SMTP_SECURITY:-local}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    volumes: [receipts:/receipts]
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      provider: {condition: service_started}
+  provider:
+    <<: *app
+    command: [provider]
+    environment:
+      <<: *env
+      MOCK_LOST_RESPONSE: '0'
+  mailpit:
+    image: axllent/mailpit:v1.25.0
+    restart: unless-stopped
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_IGNORE_DUPLICATE_IDS: 'true'
+    volumes: [mailpitdata:/data]
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+volumes:
+  receipts:
+  pgdata:
+  rabbitdata:
+  mailpitdata:

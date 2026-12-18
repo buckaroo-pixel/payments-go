@@ -1,0 +1,1 @@
+ALTER TABLE core.comments ADD COLUMN like_count INT NOT NULL DEFAULT 0;

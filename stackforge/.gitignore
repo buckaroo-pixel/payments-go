@@ -1,0 +1,29 @@
+# Go — собранные бинарники и тестовые артефакты
+backend/**/bin/
+backend/**/*.test
+backend/**/*.out
+backend/core-api/core-api
+backend/orchestrator/orchestrator
+
+# Node (остальное — в frontend/.gitignore)
+node_modules/
+
+# Переменные окружения: в репозитории только пример
+.env
+.env.*
+!.env.example
+
+# Логи и временные файлы
+*.log
+*.tmp
+*.bak
+
+# IDE / ОС
+.vscode/
+.idea/
+.DS_Store
+
+# CLAUDE.md — контракт проекта, обязан быть в истории, даже если у кого-то
+# глобально исключены CLAUDE.md/.claude (~/.config/git/ignore) — тот же
+# приём, что и !.env.example выше.
+!CLAUDE.md

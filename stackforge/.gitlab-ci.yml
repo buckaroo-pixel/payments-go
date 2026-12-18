@@ -1,0 +1,171 @@
+stages:
+  - lint
+  - test
+  - deploy
+
+default:
+  tags:
+    - ci
+
+variables:
+  GO_VERSION: "1.27"
+  NODE_VERSION: "24"
+  GOPATH: "$CI_PROJECT_DIR/.go"
+
+.go-cache:
+  cache:
+    key: go-mod
+    paths:
+      - .go/pkg/mod/
+
+.node-cache:
+  cache:
+    key:
+      files:
+        - frontend/package-lock.json
+    paths:
+      - frontend/node_modules/
+
+.go-lint:
+  extends: .go-cache
+  stage: lint
+  image: golang:${GO_VERSION}
+  script:
+    - cd ${SERVICE_DIR}
+    - gofmt -l . | tee /tmp/gofmt.out
+    - test ! -s /tmp/gofmt.out
+    - go vet ./...
+
+lint:core-api:
+  extends: .go-lint
+  variables:
+    SERVICE_DIR: backend/core-api
+
+lint:orchestrator:
+  extends: .go-lint
+  variables:
+    SERVICE_DIR: backend/orchestrator
+
+# Тесты Go: интеграционные тесты репозиториев и составных эндпоинтов ходят в
+# настоящий Postgres (сервисный контейнер того же мажора, что и в compose),
+# схема накатывается тем же golang-migrate и теми же файлами migrations/, что
+# и на стейджинге — заодно проверяется, что миграции применяются подряд без
+# конфликтов. Пакеты идут по очереди (-p 1): они делят одну базу, и параллельный
+# запуск давал случайные расхождения в тестах, считающих по всему каталогу.
+test:core-api:
+  extends: .go-cache
+  stage: test
+  image: golang:${GO_VERSION}
+  services:
+    - name: postgres:18-alpine
+      alias: postgres
+  variables:
+    POSTGRES_USER: stackforge
+    POSTGRES_PASSWORD: stackforge
+    POSTGRES_DB: stackforge
+    DATABASE_URL: "postgres://stackforge:stackforge@postgres:5432/stackforge?sslmode=disable"
+  script:
+    - go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@v4.19.1
+    - "$GOPATH/bin/migrate -path migrations -database \"$DATABASE_URL\" up"
+    - cd backend/core-api
+    - go test ./... -count=1 -p 1
+
+test:orchestrator:
+  extends: .go-cache
+  stage: test
+  image: golang:${GO_VERSION}
+  script:
+    - cd backend/orchestrator
+    - go test ./... -count=1
+
+typecheck:web:
+  extends: .node-cache
+  stage: test
+  image: node:${NODE_VERSION}
+  script:
+    - cd frontend
+    - npm ci
+    - npx next typegen
+    - npx tsc --noEmit
+
+lint:web:
+  extends: .node-cache
+  stage: lint
+  image: node:${NODE_VERSION}
+  script:
+    - cd frontend
+    - npm ci
+    - npm run lint
+
+deploy:stage:
+  stage: deploy
+  tags:
+    - deploy
+  environment:
+    name: stage
+  # Публичный адрес terminal-proxy стейджинга: NEXT_PUBLIC_* зашивается в
+  # клиентский бандл при сборке web, а без него терминал песочницы не
+  # подключался («Не удалось подключиться к терминалу»). Не секрет — поэтому
+  # здесь, а не в ENV_FILE; переменная окружения джоба перекрывает .env.
+  variables:
+    NEXT_PUBLIC_TERMINAL_PROXY_URL: https://terminal.stage.stackforge.su
+  # Деплой стейджинга от CI не зависит (решение владельца): ручной запуск,
+  # не ждёт линтеры и тесты — их результат смотрим отдельно.
+  needs: []
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "stage"'
+      when: manual
+  script:
+    - cp "$ENV_FILE" .env
+    - docker compose --env-file .env -f infra/docker-compose.yml up -d --build
+    # Конфиг terminal-proxy смонтирован файлом: правку nginx сам не
+    # перечитывает, а compose не пересоздаёт контейнер, если описание
+    # сервиса не менялось.
+    - docker compose --env-file .env -f infra/docker-compose.yml restart terminal-proxy
+
+# Демо-аккаунты и контент стейджинга — запускается вручную, идемпотентно.
+# Порядок важен: infra/seed/staging.sql (аккаунты, базовый курс, поток), затем
+# infra/seed/staging_content.sql (полные курсы, миссии додзё, демо-активность —
+# опирается на аккаунты и курс из первого файла), затем
+# infra/seed/staging_leaderboard.sql (соперники, дуэли, прошлые сезоны —
+# опирается на миссии додзё из второго). Пароль хранится в
+# маскированной переменной SEED_PASSWORD окружения staging; в базу и в лог
+# попадает только его bcrypt-хеш. Postgres-учётка берётся из окружения самого
+# контейнера.
+seed:stage:
+  stage: deploy
+  tags:
+    - deploy
+  environment:
+    name: stage
+    action: prepare
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "stage"'
+      when: manual
+  allow_failure: true
+  script:
+    - test -n "$SEED_PASSWORD"
+    - cp "$ENV_FILE" .env
+    - PW_HASH=$(docker run --rm httpd:alpine htpasswd -nbBC 10 "" "$SEED_PASSWORD" | tr -d ':\n')
+    - docker compose --env-file .env -f infra/docker-compose.yml exec -T -e PW_HASH="$PW_HASH" postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v pw_hash="$PW_HASH"' < infra/seed/staging.sql
+    - docker compose --env-file .env -f infra/docker-compose.yml exec -T -e PW_HASH="$PW_HASH" postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v pw_hash="$PW_HASH"' < infra/seed/staging_content.sql
+    - docker compose --env-file .env -f infra/docker-compose.yml exec -T -e PW_HASH="$PW_HASH" postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v pw_hash="$PW_HASH"' < infra/seed/staging_leaderboard.sql
+
+# База знаний Stacky — не демо-данные (в отличие от seed:staging выше),
+# применяется в любом окружении, где нужен рабочий ассистент. Идемпотентно
+# (ON CONFLICT (title) DO UPDATE), поэтому повторный запуск после правки
+# контента безопасен. Без пароля — не нужен, в отличие от seed:staging.
+seed:assistant-knowledge:
+  stage: deploy
+  tags:
+    - deploy
+  environment:
+    name: stage
+    action: prepare
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "stage"'
+      when: manual
+  allow_failure: true
+  script:
+    - cp "$ENV_FILE" .env
+    - docker compose --env-file .env -f infra/docker-compose.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < infra/seed/assistant_knowledge.sql
