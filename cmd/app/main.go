@@ -20,6 +20,9 @@ type app struct {
 	redis *redis.Client
 }
 type payment struct {
+	Gateway            string `json:"gateway"`
+	ConfirmationURL    string `json:"confirmation_url,omitempty"`
+	Registration       string `json:"receipt_registration,omitempty"`
 	ID                 string `json:"id"`
 	OrderID            string `json:"order_id"`
 	Amount             int64  `json:"amount"`
@@ -31,12 +34,12 @@ type payment struct {
 	ReceiptEmailStatus string `json:"receipt_email_status,omitempty"`
 }
 
-const columns = "id, order_id, amount, currency, CASE WHEN method='sbp' AND NOT sbp_confirmed THEN 'awaiting_sbp' ELSE status END, attempts, provider_id, method, CASE WHEN receipt_email='' THEN '' WHEN receipt_sent THEN 'sent' WHEN status='succeeded' THEN 'pending' ELSE '' END"
+const columns = "id, order_id, amount, currency, CASE WHEN gateway='mock' AND method='sbp' AND NOT sbp_confirmed THEN 'awaiting_sbp' ELSE status END, attempts, provider_id, method, CASE WHEN receipt_email='' THEN '' WHEN receipt_sent THEN 'sent' WHEN status='succeeded' THEN 'pending' ELSE '' END,gateway,confirmation_url,registration"
 
 type scanner interface{ Scan(...any) error }
 
 func readPayment(row scanner) (p payment, err error) {
-	err = row.Scan(&p.ID, &p.OrderID, &p.Amount, &p.Currency, &p.Status, &p.Attempts, &p.ProviderID, &p.Method, &p.ReceiptEmailStatus)
+	err = row.Scan(&p.ID, &p.OrderID, &p.Amount, &p.Currency, &p.Status, &p.Attempts, &p.ProviderID, &p.Method, &p.ReceiptEmailStatus, &p.Gateway, &p.ConfirmationURL, &p.Registration)
 	return
 }
 func id() string {
@@ -76,11 +79,16 @@ func main() {
 	a := &app{db: db, redis: redis.NewClient(&redis.Options{Addr: os.Getenv("REDIS_ADDR")})}
 	defer a.redis.Close()
 	var runErr error
-	switch os.Args[1] {
-	case "api":
+	if os.Args[1] == "api" || os.Args[1] == "worker" {
+		if err := validateGateway(os.Args[1]); err != nil {
+			panic(err)
+		}
 		if err := a.migrateCheckout(ctx); err != nil {
 			panic(err)
 		}
+	}
+	switch os.Args[1] {
+	case "api":
 		if err := seedCatalog(ctx, db); err != nil {
 			panic(err)
 		}
@@ -90,6 +98,7 @@ func main() {
 		mux.HandleFunc("GET /catalog-photos.png", catalogImage)
 		mux.HandleFunc("GET /checkout", checkout)
 		mux.HandleFunc("GET /api/captcha", a.captcha)
+		mux.HandleFunc("POST /api/captcha/verify", a.verifyCaptcha)
 		mux.HandleFunc("POST /api/phone-code", a.issuePhoneCode)
 		mux.HandleFunc("GET /sbp/{id}", sbpPage)
 		mux.HandleFunc("GET /api/payments/{id}/qr", a.sbpQR)

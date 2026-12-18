@@ -76,7 +76,7 @@ func (a *app) process(paymentID string) error {
 	if p.Status == "awaiting_sbp" {
 		return nil
 	}
-	if terminal(p.Status) {
+	if terminal(p.Status) && !(p.Gateway != "mock" && p.Status == "succeeded" && p.Registration == "pending" && p.ProviderID != "") {
 		return saveReceipt(p)
 	}
 	// Duplicate deliveries must not bypass the retry delay.
@@ -87,6 +87,9 @@ func (a *app) process(paymentID string) error {
 	}
 	if waiting {
 		return nil
+	}
+	if p.Gateway != "mock" {
+		return processYoo(ctx, tx, p)
 	}
 	p.Attempts++
 	result, callErr := callProvider(ctx, p)

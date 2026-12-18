@@ -1,15 +1,19 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
 	"mime"
+	"mime/multipart"
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"os"
 	"strings"
 	"time"
@@ -20,7 +24,13 @@ import (
 func (a *app) migrateCheckout(ctx context.Context) error {
 	_, err := a.db.Exec(ctx, `
 		ALTER TABLE payments
-			ADD COLUMN IF NOT EXISTS method text NOT NULL DEFAULT 'card',
+			ADD COLUMN IF NOT EXISTS gateway text NOT NULL DEFAULT 'mock',
+ ADD COLUMN IF NOT EXISTS shop_id text NOT NULL DEFAULT '',
+ ADD COLUMN IF NOT EXISTS gateway_request bytea,
+ ADD COLUMN IF NOT EXISTS confirmation_url text NOT NULL DEFAULT '',
+ ADD COLUMN IF NOT EXISTS registration text NOT NULL DEFAULT '',
+ ADD COLUMN IF NOT EXISTS gateway_errors integer NOT NULL DEFAULT 0,
+ ADD COLUMN IF NOT EXISTS method text NOT NULL DEFAULT 'card',
 			ADD COLUMN IF NOT EXISTS sbp_confirmed boolean NOT NULL DEFAULT false,
 			ADD COLUMN IF NOT EXISTS receipt_email text NOT NULL DEFAULT '',
 			ADD COLUMN IF NOT EXISTS receipt_sent boolean NOT NULL DEFAULT false,
@@ -54,10 +64,10 @@ func (a *app) sendNextReceipt() (bool, error) {
 	var p payment
 	var recipient string
 	err = tx.QueryRow(ctx, `
-		SELECT id, order_id, amount, currency, method, receipt_email FROM payments
+		SELECT id, order_id, amount, currency, method, gateway, receipt_email FROM payments
 		WHERE status='succeeded' AND receipt_email<>'' AND NOT receipt_sent AND receipt_retry_at<=now()
 		ORDER BY receipt_retry_at LIMIT 1 FOR UPDATE SKIP LOCKED
-	`).Scan(&p.ID, &p.OrderID, &p.Amount, &p.Currency, &p.Method, &recipient)
+	`).Scan(&p.ID, &p.OrderID, &p.Amount, &p.Currency, &p.Method, &p.Gateway, &recipient)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -77,6 +87,34 @@ func (a *app) sendNextReceipt() (bool, error) {
 }
 
 func sendReceiptMail(ctx context.Context, p payment, recipient string) error {
+	p.Status = "succeeded"
+	if err := saveReceipt(p); err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(receiptPath(p))
+	if err != nil {
+		return err
+	}
+	var body bytes.Buffer
+	msg := multipart.NewWriter(&body)
+	part, err := msg.CreatePart(textproto.MIMEHeader{"Content-Type": {"text/plain; charset=UTF-8"}, "Content-Transfer-Encoding": {"8bit"}})
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(part, "%s. Подтверждение оплаты в PDF прикреплено к письму.\r\nПлатёж: %s\r\nСумма: %d.%02d %s\r\n", p.paymentLabel(), p.ID, p.Amount/100, p.Amount%100, p.Currency)
+	part, err = msg.CreatePart(textproto.MIMEHeader{"Content-Type": {"application/pdf"}, "Content-Disposition": {"attachment; filename=\"receipt-" + p.ID + ".pdf\""}, "Content-Transfer-Encoding": {"base64"}})
+	if err != nil {
+		return err
+	}
+	encoded := base64.StdEncoding.EncodeToString(raw)
+	for len(encoded) > 0 {
+		n := min(76, len(encoded))
+		fmt.Fprintf(part, "%s\r\n", encoded[:n])
+		encoded = encoded[n:]
+	}
+	if err := msg.Close(); err != nil {
+		return err
+	}
 	addr, from := os.Getenv("SMTP_ADDR"), os.Getenv("SMTP_FROM")
 	sender, err := mail.ParseAddress(from)
 	if err != nil || sender.Address != from || strings.ContainsAny(from, "\r\n") {
@@ -133,13 +171,9 @@ func sendReceiptMail(ctx context.Context, p payment, recipient string) error {
 	if err != nil {
 		return err
 	}
-	method := "Карта"
-	if p.Method == "sbp" {
-		method = "СБП по QR"
-	}
-	_, err = fmt.Fprintf(data, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\nДемонстрационный чек\r\nПлатёж: %s\r\nЗаказ: %s\r\nСумма: %d.%02d %s\r\nСпособ оплаты: %s\r\n",
-		from, recipient, mime.QEncoding.Encode("UTF-8", "Демонстрационный чек"), time.Now().Format(time.RFC1123Z),
-		p.ID, strings.SplitN(from, "@", 2)[1], p.ID, p.OrderID, p.Amount/100, p.Amount%100, p.Currency, method)
+	_, err = fmt.Fprintf(data, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"%s\"\r\n\r\n%s",
+		from, recipient, mime.QEncoding.Encode("UTF-8", "Подтверждение оплаты"), time.Now().Format(time.RFC1123Z),
+		p.ID, strings.SplitN(from, "@", 2)[1], msg.Boundary(), body.String())
 	if err != nil {
 		return err
 	}

@@ -120,7 +120,7 @@
     </div>
     <p id="catalog-empty" role="status" hidden>Товары не найдены. Попробуйте изменить запрос.</p>
     <div class="grid">
-      {{range .}}
+      {{range .Catalog}}
       <article class="card" data-price="{{.Price}}">
         <div class="photo {{.Photo}}" aria-hidden="true"></div>
         <div class="card-copy">
@@ -133,7 +133,7 @@
     </div>
   </section>
 </main>
-<footer><div class="wrap">Демонстрационный магазин · Тестовая оплата</div></footer>
+<footer><div class="wrap">{{if eq .Gateway "yookassa_live"}}Оплата через ЮKassa{{else}}Демонстрационный магазин · Тестовая оплата{{end}}</div></footer>
 <dialog id="basket" aria-labelledby="basket-title">
   <div class="dialog-head">
     <h2 id="basket-title">Корзина</h2>

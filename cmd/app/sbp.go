@@ -27,7 +27,7 @@ func (a *app) sbpQR(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 	p, err := readPayment(a.db.QueryRow(ctx, "SELECT "+columns+" FROM payments WHERE id=$1", r.PathValue("id")))
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && p.Status != "awaiting_sbp") {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (p.Gateway != "mock" || p.Status != "awaiting_sbp")) {
 		problem(w, 404, "QR code not available")
 		return
 	}
@@ -66,7 +66,7 @@ func (a *app) confirmSBP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(context.Background())
 	paymentID := r.PathValue("id")
-	tag, err := tx.Exec(ctx, "UPDATE payments SET sbp_confirmed=true, updated_at=now() WHERE id=$1 AND method='sbp' AND NOT sbp_confirmed", paymentID)
+	tag, err := tx.Exec(ctx, "UPDATE payments SET sbp_confirmed=true, updated_at=now() WHERE id=$1 AND gateway='mock' AND method='sbp' AND NOT sbp_confirmed", paymentID)
 	if err != nil {
 		a.internal(w, err)
 		return
@@ -78,7 +78,7 @@ func (a *app) confirmSBP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p, err := readPayment(tx.QueryRow(ctx, "SELECT "+columns+" FROM payments WHERE id=$1", paymentID))
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && p.Method != "sbp") {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (p.Gateway != "mock" || p.Method != "sbp")) {
 		problem(w, 404, "SBP payment not found")
 		return
 	}

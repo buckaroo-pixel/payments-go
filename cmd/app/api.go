@@ -33,8 +33,7 @@ func (a *app) createPayment(w http.ResponseWriter, r *http.Request) {
 		Phone          string         `json:"phone"`
 		PhoneChallenge string         `json:"phone_challenge"`
 		PhoneCode      string         `json:"phone_code"`
-		CaptchaID      string         `json:"captcha_id"`
-		CaptchaAnswer  string         `json:"captcha_answer"`
+		CaptchaToken   string         `json:"captcha_token"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	dec.DisallowUnknownFields()
@@ -44,6 +43,10 @@ func (a *app) createPayment(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := dec.Decode(&struct{}{}); err != io.EOF {
 		problem(w, 400, "expected one JSON object")
+		return
+	}
+	if gateway() != "mock" && !body.ShopOrder {
+		problem(w, 400, "shop_order required for YooKassa")
 		return
 	}
 	if body.Items != nil && (!body.ShopOrder || body.OrderID != "" || len(body.Items) == 0) {
@@ -117,8 +120,8 @@ func (a *app) createPayment(w http.ResponseWriter, r *http.Request) {
 		problem(w, 409, "order or idempotency key already used")
 		return
 	}
-	answer, err := a.redis.GetDel(ctx, "captcha:"+body.CaptchaID).Result()
-	if errors.Is(err, redis.Nil) || (err == nil && answer != strings.TrimSpace(body.CaptchaAnswer)) {
+	_, err = a.redis.GetDel(ctx, "verified:"+body.CaptchaToken).Result()
+	if errors.Is(err, redis.Nil) {
 		problem(w, 422, "invalid or expired captcha")
 		return
 	}
@@ -137,6 +140,7 @@ func (a *app) createPayment(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var lines []fiscalLine
 	var amount int64
 	var currency string
 	items := body.Items
@@ -159,6 +163,20 @@ func (a *app) createPayment(w http.ResponseWriter, r *http.Request) {
 			problem(w, 400, "cart must use a single currency")
 			return
 		}
+		if gateway() != "mock" {
+			name := ""
+			for _, c := range catalog {
+				if c.ID == product && c.Price*100 == price {
+					name = c.Name
+					break
+				}
+			}
+			if name == "" || itemCurrency != "RUB" {
+				problem(w, 400, "invalid catalog item or price")
+				return
+			}
+			lines = append(lines, newLine(name, price, quantity))
+		}
 		currency = itemCurrency
 		amount += price * int64(quantity)
 	}
@@ -171,7 +189,15 @@ func (a *app) createPayment(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	newID := id()
-	tag, err := tx.Exec(ctx, `INSERT INTO payments(id,order_id,idem_key,amount,currency,method,receipt_email) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`, newID, orderID, key, amount, currency, body.Method, body.ReceiptEmail)
+	var payload []byte
+	if gateway() != "mock" {
+		payload, err = paymentRequest(newID, amount, body.Method, body.ReceiptEmail, lines)
+		if err != nil {
+			a.internal(w, err)
+			return
+		}
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO payments(id,order_id,idem_key,amount,currency,method,receipt_email,gateway,shop_id,gateway_request) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING`, newID, orderID, key, amount, currency, body.Method, body.ReceiptEmail, gateway(), shopID(), payload)
 	if err != nil {
 		a.internal(w, err)
 		return
@@ -181,7 +207,7 @@ func (a *app) createPayment(w http.ResponseWriter, r *http.Request) {
 		problem(w, 409, "order already has a payment or key belongs to another order")
 		return
 	}
-	if body.Method != "sbp" {
+	if body.Method != "sbp" || gateway() != "mock" {
 		if _, err := tx.Exec(ctx, "INSERT INTO outbox(payment_id) VALUES($1)", newID); err != nil {
 			a.internal(w, err)
 			return
@@ -211,6 +237,7 @@ func (a *app) getPayment(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, err)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	reply(w, 200, p)
 }
 func (a *app) metrics(w http.ResponseWriter, r *http.Request) {
@@ -238,7 +265,7 @@ func (a *app) metrics(w http.ResponseWriter, r *http.Request) {
 	}
 	var oldest float64
 	var retries int64
-	err = a.db.QueryRow(ctx, `SELECT COALESCE(max(EXTRACT(EPOCH FROM (now()-created_at))) FILTER (WHERE status IN ('pending','retry')),0), COALESCE(sum(GREATEST(attempts-1,0)),0) FROM payments`).Scan(&oldest, &retries)
+	err = a.db.QueryRow(ctx, `SELECT COALESCE(max(EXTRACT(EPOCH FROM (now()-created_at))) FILTER (WHERE status IN ('pending','retry')),0), COALESCE(sum(GREATEST(attempts-1,0)) FILTER (WHERE gateway='mock'),0) FROM payments`).Scan(&oldest, &retries)
 	if err != nil {
 		a.internal(w, err)
 		return

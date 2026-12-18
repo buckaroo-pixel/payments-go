@@ -46,6 +46,10 @@ services:
     command: [api]
     environment:
       <<: *env
+      PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-mock}
+      YOOKASSA_SHOP_ID: ${YOOKASSA_SHOP_ID:-}
+      YOOKASSA_VAT_CODE: ${YOOKASSA_VAT_CODE:-}
+      YOOKASSA_PAYMENT_MODE: ${YOOKASSA_PAYMENT_MODE:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       DEMO_PHONE_CODES: ${DEMO_PHONE_CODES:-1}
       SMS_GATEWAY_URL: ${SMS_GATEWAY_URL:-}
@@ -60,6 +64,9 @@ services:
     command: [worker]
     environment:
       <<: *env
+      PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-mock}
+      YOOKASSA_SHOP_ID: ${YOOKASSA_SHOP_ID:-}
+      YOOKASSA_SECRET_KEY: ${YOOKASSA_SECRET_KEY:-}
       SMTP_ADDR: ${SMTP_ADDR:-mailpit:1025}
       SMTP_FROM: ${SMTP_FROM:-receipts@payments.example}
       SMTP_SECURITY: ${SMTP_SECURITY:-local}

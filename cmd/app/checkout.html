@@ -23,8 +23,15 @@
   label { font-size: 14px; font-weight: 700; }
   select, input, button { font: inherit; border-radius: 12px; padding: 12px 14px; min-width: 0; }
   select, input { width: 100%; border: 1px solid #cad7cc; background: #f8faf7; color: inherit; }
-  .challenge { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
-  #question { padding: 12px; background: #eef4e9; border-radius: 12px; font-weight: 700; white-space: nowrap; }
+  #gate { width:min(440px,100%); margin:auto; border-radius:24px; padding:clamp(20px,5vw,36px); box-shadow:0 20px 60px #102c2217 }
+  #gate .brand { margin-bottom:28px }
+  #gate .mark { border-color:#286444 }
+  #gate img { width:100%; max-width:240px; border-radius:12px }
+  #gate input { text-align:center; font-size:24px; letter-spacing:.35em }
+  #verify { background:#173f2e; color:white; font-weight:700 }
+  #gate-error { color:#9b3422; margin:0 }
+  .challenge { display:flex; gap:10px; align-items:center; justify-content:center; min-width:0 }
+  .challenge img { min-width:0 }
   button { cursor: pointer; border: 0; }
   button:disabled { opacity: .6; cursor: default; }
   #refresh { background: #eef4e9; color: #254834; font-size: 17px; }
@@ -77,10 +84,27 @@
     #demo-receipt { border: 0; background: white; }
   }
   @media (max-width: 700px) { body { padding: 16px; } main { grid-template-columns: 1fr; } aside, section { padding: 26px; } aside { min-height: auto; } .summary { padding: 28px 0 14px; } }
+#yoo-link { display:block; padding:16px; background:#153d2a; color:white; text-align:center; border-radius:12px; text-decoration:none; margin:16px 0 }
 </style>
 </head>
 <body>
-<main>
+<section id="gate">
+  <div class="brand"><span class="mark"></span>Контур</div>
+  <h1>Подтвердите, что вы не робот</h1>
+  <p class="muted">Введите четыре цифры с картинки, чтобы перейти к оплате.</p>
+  <form id="verification">
+    <div class="challenge">
+      <img id="question" alt="Картинка с кодом" hidden>
+      <button id="refresh" type="button" aria-label="Обновить картинку">↻</button>
+    </div>
+    <label for="answer">Код с картинки</label>
+    <input id="answer" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off">
+    <p id="gate-error" role="alert"></p>
+    <button id="verify" disabled>Перейти к оплате</button>
+    <a href="/">Вернуться в магазин</a>
+  </form>
+</section>
+<main hidden>
   <aside aria-label="Сведения о заказе">
     <div class="brand"><span class="mark" aria-hidden="true"></span>Контур</div>
     <div class="summary">
@@ -88,7 +112,7 @@
       <strong class="amount" id="amount">1 500 ₽</strong>
       <p id="summary-order">Заказ № 1</p>
     </div>
-    <div class="note">Тестовый режим · деньги не списываются</div>
+    <div class="note">{{if eq .Gateway "yookassa_live"}}Реальная оплата через ЮKassa · деньги будут списаны{{else}}Тестовый режим · деньги не списываются{{end}}</div>
   </aside>
   <section>
     <a href="/">← В магазин</a>
@@ -97,15 +121,15 @@
     <form id="checkout">
       <label id="order-label" for="order">Товар</label>
       <select id="order">
-        {{range .}}
+        {{range .Catalog}}
         <option value="{{.ID}}" data-price="{{.Price}}">{{.Name}}</option>
         {{end}}
       </select>
       <ul id="cart-summary" hidden></ul>
       <label for="method">Способ оплаты</label>
       <select id="method">
-        <option value="card">Тестовая карта</option>
-        <option value="sbp">СБП по QR-коду</option>
+        <option value="card">Банковская карта</option>
+        <option value="sbp">СБП</option>
       </select>
       <label for="email">Электронная почта для чека</label>
       <input id="email" type="email" autocomplete="email" maxlength="254" placeholder="buyer@example.com" required>
@@ -115,14 +139,9 @@
       <p id="phone-message" role="status" hidden></p>
       <label for="phone-code">Код подтверждения</label>
       <input id="phone-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
-      <label for="answer">Решите пример</label>
-      <div class="challenge">
-        <span id="question">…</span>
-        <input id="answer" aria-describedby="question" inputmode="numeric" pattern="[0-9]+" placeholder="Ответ" required autocomplete="off">
-        <button id="refresh" type="button" aria-label="Обновить капчу">↻</button>
-      </div>
       <button id="pay" type="submit" disabled>Оплатить</button>
     </form>
+    <a hidden id="yoo-link" rel="noreferrer">Перейти к оплате в ЮKassa →</a>
     <section id="sbp-panel" hidden>
       <h2>СБП по QR-коду</h2>
       <p>Отсканируйте код камерой телефона и подтвердите демонстрационную оплату.</p>
@@ -137,15 +156,15 @@
     <section id="demo-receipt" aria-labelledby="receipt-title" hidden>
       <div class="receipt-heading">
         <span class="success-mark" aria-hidden="true">✓</span>
-        <h2 id="receipt-title">Демонстрационный чек</h2>
+        <h2 id="receipt-title">Подтверждение оплаты</h2>
       </div>
       <dl>
         <div><dt>Сумма</dt><dd id="receipt-amount"></dd></div>
         <div><dt>Номер платежа</dt><dd id="receipt-number"></dd></div>
-        <div id="receipt-email-row" hidden><dt>Отправка чека</dt><dd id="receipt-email-status" role="status"></dd></div>
+        <div id="receipt-email-row" hidden><dt>Отправка PDF</dt><dd id="receipt-email-status" role="status"></dd></div>
       </dl>
       <div class="payment-actions">
-        <a id="receipt">Скачать JSON</a>
+        <a id="receipt">Скачать PDF</a>
         <button id="print-receipt" type="button">Печать</button>
       </div>
     </section>
@@ -159,6 +178,8 @@
   const progress = byID('progress');
   const receiptPanel = byID('demo-receipt');
   const params = new URLSearchParams(location.search);
+  const returned = params.get('result');
+  const yooLink = byID('yoo-link');
   const cartLines = [...order.options].flatMap(option => {
     const quantity = Number(params.get(option.value));
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) return [];
@@ -171,11 +192,11 @@
   const cartSignature = JSON.stringify(cartItems);
   const cartToken = params.get('cart') || '';
   const paymentTarget = () => cartLines.length ? cartToken + ':' + cartSignature : order.value;
-  const paymentSlot = () => 'shop-last-payment-' + paymentTarget();
+  const paymentSlot = () => returned ? 'shop-result-' + returned : 'shop-last-payment-' + paymentTarget();
   const money = new Intl.NumberFormat('ru-RU', {style: 'currency', currency: 'RUB', maximumFractionDigits: 0});
   const phone = byID('phone'), phoneCode = byID('phone-code'), sendCode = byID('send-code');
   const sbpPanel = byID('sbp-panel'), sbpQR = byID('sbp-qr'), sbpLink = byID('sbp-link');
-  let captchaID, phoneChallenge;
+  let captchaToken, phoneChallenge;
   let summaryVersion = 0;
 
   phone.addEventListener('input', () => {
@@ -228,8 +249,8 @@
     row.hidden = !payment.receipt_email_status;
     if (row.hidden) return;
     byID('receipt-email-status').textContent = payment.receipt_email_status === 'sent'
-      ? 'Чек отправлен на указанную почту.'
-      : 'Чек ожидает отправки на указанную почту.';
+      ? 'PDF отправлен на указанную почту.'
+      : 'PDF ожидает отправки на указанную почту.';
     if (payment.receipt_email_status === 'pending') {
       setTimeout(async () => {
         if (version !== summaryVersion || receiptPanel.hidden) return;
@@ -262,25 +283,53 @@
     output.hidden = false;
   }
 
-  async function loadCaptcha() {
-    pay.disabled = refresh.disabled = checkStatus.disabled = true;
-    captchaID = '';
-    answer.value = '';
-    byID('question').textContent = '…';
+  const gate = byID('gate'), main = document.querySelector('main');
+  const verify = byID('verify'), picture = byID('question'), warning = byID('gate-error');
+  let challengeID;
+  function showCheckout() {
+    gate.hidden = true;
+    main.hidden = false;
+    pay.disabled = Boolean(cartLines.length && sessionStorage.getItem(paymentSlot()));
+  }
+  async function loadCaptcha(message = '') {
+    main.hidden = true;
+    gate.hidden = false;
+    captchaToken = challengeID = answer.value = '';
+    warning.textContent = message;
+    picture.hidden = verify.disabled = refresh.disabled = true;
     try {
       const response = await fetch('/api/captcha', {signal: AbortSignal.timeout(6000)});
       if (!response.ok) throw new Error();
       const challenge = await response.json();
-      captchaID = challenge.id;
-      byID('question').textContent = challenge.left + ' + ' + challenge.right;
+      picture.src = challenge.image;
+      await picture.decode();
+      challengeID = challenge.id;
+      picture.hidden = verify.disabled = false;
+      answer.focus();
     } catch {
-      show('Капча недоступна. Нажмите ↻, чтобы загрузить её снова.', 'error');
-    } finally {
-      refresh.disabled = false;
-      pay.disabled = !captchaID || (cartLines.length > 0 && Boolean(sessionStorage.getItem(paymentSlot())));
-      checkStatus.disabled = order.disabled;
-    }
+      warning.textContent = 'Не удалось загрузить картинку. Нажмите ↻.';
+    } finally { refresh.disabled = false; }
   }
+  byID('verification').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (verify.disabled) return;
+    verify.disabled = refresh.disabled = true;
+    try {
+      const response = await fetch('/api/captcha/verify', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({id:challengeID, answer:answer.value}),
+        signal: AbortSignal.timeout(6000)
+      });
+      if (response.status === 422) return loadCaptcha('Код неверный или устарел. Введите новый код.');
+      if (!response.ok) throw new Error();
+      captchaToken = (await response.json()).captcha_token;
+    } catch {
+      return loadCaptcha('Ошибка соединения. Повторите проверку.');
+    }
+    refresh.disabled = false;
+    showCheckout();
+    await restorePayment();
+  });
 
   function paymentKey(orderID) {
     const name = 'shop-payment-key-' + orderID;
@@ -309,6 +358,21 @@
           // A temporary connection failure can be retried.
         }
       }
+      if (payment && payment.gateway !== 'mock' && payment.gateway) {
+        form.hidden = true;
+        byID('summary-order').textContent = 'Заказ ' + payment.order_id.slice(-8);
+        byID('amount').textContent = money.format(payment.amount / 100);
+        yooLink.hidden = !payment.confirmation_url || !['pending','retry'].includes(payment.status);
+        if (!yooLink.hidden) {
+          yooLink.href = payment.confirmation_url;
+          show('Завершите оплату на странице ЮKassa.');
+          if (!returned && !sessionStorage.getItem('redirect-' + id)) {
+            sessionStorage.setItem('redirect-' + id, '1');
+            location.assign(payment.confirmation_url);
+            return;
+          }
+        }
+      }
       if (payment?.status === 'awaiting_sbp') {
         if (sbpPanel.hidden) {
           sbpQR.src = path + '/qr';
@@ -322,11 +386,13 @@
       if (payment?.status === 'succeeded') {
         show('Оплата прошла успешно.', 'success');
         const savedCart = JSON.parse(sessionStorage.getItem('shop-cart') || '{}');
-        if (cartLines.length && sessionStorage.getItem('shop-cart-token') === cartToken && JSON.stringify(savedCart) === cartSignature) {
+        const original = JSON.parse(sessionStorage.getItem('cart-for-' + id) || 'null');
+        if (original && original.token && sessionStorage.getItem('shop-cart-token') === original.token && JSON.stringify(savedCart) === original.signature) {
           sessionStorage.removeItem('shop-cart');
           sessionStorage.removeItem('shop-cart-token');
         }
         receipt.href = path + '/receipt';
+        byID('receipt-title').textContent = payment.gateway === 'yookassa_live' ? 'Подтверждение оплаты' : 'Тестовая оплата';
         byID('receipt-amount').textContent = new Intl.NumberFormat('ru-RU', {
           style: 'currency', currency: payment.currency,
         }).format(payment.amount / 100);
@@ -347,12 +413,12 @@
         return;
       }
       if (payment?.status === 'retry') show('Провайдер не ответил. Система повторит запрос автоматически…', 'pending');
-      else if (payment && payment.status !== 'awaiting_sbp') show('Платёж обрабатывается…', 'pending');
+      else if (yooLink.hidden && payment && payment.status !== 'awaiting_sbp') show('Платёж обрабатывается…', 'pending');
       payment = null;
       if (Date.now() >= deadline) break;
       await new Promise(resolve => setTimeout(resolve, 1500));
     } while (Date.now() < deadline);
-    if (sbpPanel.hidden) show('Окончательный статус пока недоступен. Проверьте его ещё раз.');
+    if (yooLink.hidden && sbpPanel.hidden) show('Окончательный статус пока недоступен. Проверьте его ещё раз.');
   }
 
   async function restorePayment() {
@@ -405,17 +471,18 @@
   });
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (!captchaID || pay.disabled || (cartLines.length && sessionStorage.getItem(paymentSlot()))) return;
+    if (!captchaToken) return loadCaptcha();
+    if (pay.disabled || (cartLines.length && sessionStorage.getItem(paymentSlot()))) return;
     if (!phoneChallenge) {
       show('Сначала получите код подтверждения номера телефона.', 'error');
       return;
     }
     const method = byID('method').value;
     const requestBody = JSON.stringify({...(cartLines.length ? {items: cartItems} : {order_id: order.value}),
-      shop_order: true, captcha_id: captchaID, captcha_answer: answer.value,
+      shop_order: true, captcha_token: captchaToken,
       method, receipt_email: byID('email').value, phone: phone.value,
       phone_challenge: phoneChallenge, phone_code: phoneCode.value});
-    pay.disabled = refresh.disabled = order.disabled = answer.disabled = checkStatus.disabled = true;
+    pay.disabled = refresh.disabled = order.disabled = checkStatus.disabled = true;
     summaryVersion++;
     receiptPanel.hidden = sbpPanel.hidden = true;
     setProgress(0);
@@ -431,6 +498,7 @@
       if (response.status === 202) {
         const payment = await response.json();
         sessionStorage.setItem(paymentSlot(), payment.id);
+        if (cartLines.length) sessionStorage.setItem('cart-for-' + payment.id, JSON.stringify({token:cartToken,signature:cartSignature}));
         accepted = true;
         phoneChallenge = phoneCode.value = '';
         byID('phone-message').hidden = true;
@@ -441,7 +509,7 @@
         const problem = await response.json();
         show(problem.error.includes('phone')
           ? 'Проверьте код телефона. Если он просрочен, запросите новый.'
-          : 'Неверный или просроченный ответ. Решите новый пример.', 'error');
+          : 'Время проверки истекло. Подтвердите, что вы не робот.', 'error');
       }
       else show('Не удалось отправить платёж. Попробуйте ещё раз.', 'error');
     } catch {
@@ -449,28 +517,32 @@
     } finally {
       checkStatus.hidden = !sessionStorage.getItem(paymentSlot()) || !receiptPanel.hidden;
       if (accepted) {
-        byID('question').textContent = 'Обновите ↻';
+        pay.disabled = Boolean(cartLines.length);
         answer.value = '';
-        captchaID = '';
+        captchaToken = '';
         refresh.disabled = false;
       } else {
         setProgress(-1);
-        await loadCaptcha();
+        await loadCaptcha(byID('message').textContent);
       }
-      order.disabled = answer.disabled = checkStatus.disabled = false;
+      order.disabled = checkStatus.disabled = false;
     }
   });
-  if (unavailable) {
+  if (returned && /^[a-f0-9]{32}$/.test(returned)) {
+    showCheckout();
+    form.hidden = true;
+    byID('amount').textContent = '—';
+    byID('summary-order').textContent = 'Проверяем оплату';
+    sessionStorage.setItem(paymentSlot(), returned);
+    restorePayment();
+  } else if (unavailable) {
+    showCheckout();
     form.hidden = true;
     byID('amount').textContent = '—';
     byID('summary-order').textContent = 'Заказ недоступен';
     show('В заказе есть недоступный товар. Вернитесь в магазин и соберите корзину заново.', 'error');
   } else {
-    order.disabled = checkStatus.disabled = true;
-    loadCaptcha().then(() => {
-      order.disabled = checkStatus.disabled = false;
-      return restorePayment();
-    });
+    loadCaptcha();
   }
 </script>
 </body>

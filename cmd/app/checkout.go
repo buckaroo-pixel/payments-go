@@ -3,13 +3,10 @@ package main
 import (
 	"context"
 	_ "embed"
-	"encoding/json"
 	"errors"
-	"math/rand/v2"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -27,9 +24,14 @@ var shopImage []byte
 //go:embed catalog-photos.png
 var catalogPhotos []byte
 
+type shopView struct {
+	Catalog []product
+	Gateway string
+}
+
 func storefront(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = storefrontTemplate.Execute(w, catalog)
+	_ = storefrontTemplate.Execute(w, shopView{catalog, gateway()})
 }
 
 func storefrontImage(w http.ResponseWriter, _ *http.Request) {
@@ -43,20 +45,10 @@ func catalogImage(w http.ResponseWriter, _ *http.Request) {
 }
 
 func checkout(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = checkoutTemplate.Execute(w, catalog)
-}
-
-func (a *app) captcha(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-	defer cancel()
-	left, right, token := rand.IntN(40)+10, rand.IntN(9)+1, id()
-	if err := a.redis.Set(ctx, "captcha:"+token, strconv.Itoa(left+right), 3*time.Minute).Err(); err != nil {
-		a.internal(w, err)
-		return
-	}
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
-	reply(w, 200, map[string]any{"id": token, "left": left, "right": right})
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = checkoutTemplate.Execute(w, shopView{catalog, gateway()})
 }
 
 func receiptPath(p payment) string {
@@ -64,7 +56,7 @@ func receiptPath(p payment) string {
 	if dir == "" {
 		dir = "receipts"
 	}
-	return filepath.Join(dir, p.ID+".json")
+	return filepath.Join(dir, p.ID+".pdf")
 }
 
 func saveReceipt(p payment) error {
@@ -84,10 +76,7 @@ func saveReceipt(p payment) error {
 		return err
 	}
 	defer os.Remove(file.Name())
-	encoder := json.NewEncoder(file)
-	encoder.SetIndent("", "  ")
-	p.ReceiptEmailStatus = ""
-	writeErr := encoder.Encode(p)
+	writeErr := writePDF(file, p)
 	if err := errors.Join(writeErr, file.Close()); err != nil {
 		return err
 	}
@@ -110,8 +99,8 @@ func (a *app) receipt(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Disposition", `attachment; filename="receipt-`+p.ID+`.json"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="receipt-`+p.ID+`.pdf"`)
 	http.ServeFile(w, r, receiptPath(p))
 }

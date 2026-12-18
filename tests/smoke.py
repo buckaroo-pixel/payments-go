@@ -18,13 +18,22 @@ def request(path, body=None, key=None):
     except urllib.error.HTTPError as error:
         return error.code, json.load(error)
 
-def create(order, key):
+def captcha_token():
     code, captcha = request('/api/captcha')
-    assert code == 200, captcha
+    assert code == 200 and captcha['image'].startswith('data:image/png;base64,')
+    # Only the local integration test has access to the private Compose Redis.
+    answer = subprocess.check_output(['docker','compose','exec','-T','redis','redis-cli',
+                                      'GET','captcha:' + captcha['id']], text=True).strip()
+    body = {'id': captcha['id'], 'answer': answer}
+    code, result = request('/api/captcha/verify', body)
+    assert code == 200, result
+    assert request('/api/captcha/verify', body)[0] == 422
+    return result['captcha_token']
+
+def create(order, key):
     return request('/api/payments', {
         'order_id': order,
-        'captcha_id': captcha['id'],
-        'captcha_answer': str(captcha['left'] + captcha['right']),
+        'captcha_token': captcha_token(),
     }, key)
 
 def wait_payment(payment_id, status):
@@ -51,10 +60,11 @@ assert create('order-1', 'test-key-1')[0] == 409
 p = wait_payment(payment['id'], 'succeeded')
 assert p['attempts'] == 2, p  # mock committed debit, then returned 503 once
 subprocess.run(['docker', 'compose', 'exec', '-T', 'api', 'test', '-s',
-                '/receipts/' + p['id'] + '.json'], check=True)
+                '/receipts/' + p['id'] + '.pdf'], check=True)
 with urllib.request.urlopen(BASE + '/api/payments/' + p['id'] + '/receipt', timeout=15) as receipt:
     assert receipt.headers['Content-Disposition'].startswith('attachment;')
-    assert json.load(receipt) == p
+    assert receipt.headers.get_content_type() == 'application/pdf'
+    assert receipt.read().startswith(b'%PDF-')
 assert create('order-1', 'different-key')[0] == 409
 assert create('order-2', 'test-key-1')[0] == 409
 assert sql("SELECT count(*) FROM provider.charges WHERE status='succeeded'") == '1'
@@ -81,8 +91,6 @@ code, challenge = request('/api/phone-code', {'phone': phone})
 assert code == 200 and len(challenge['demo_code']) == 6, challenge
 
 def create_sbp(phone_code):
-    code, captcha = request('/api/captcha')
-    assert code == 200, captcha
     return request('/api/payments', {
         'items': {'order-1': 1},
         'shop_order': True,
@@ -91,8 +99,7 @@ def create_sbp(phone_code):
         'phone': phone,
         'phone_challenge': challenge['id'],
         'phone_code': phone_code,
-        'captcha_id': captcha['id'],
-        'captcha_answer': str(captcha['left'] + captcha['right']),
+        'captcha_token': captcha_token(),
     }, 'test-sbp')
 
 wrong_code = '000001' if challenge['demo_code'] == '000000' else '000000'
@@ -122,4 +129,11 @@ with urllib.request.urlopen(mailpit + '/api/v1/messages', timeout=15) as inbox:
 assert any(message['MessageID'].strip('<>') == sbp['id'] + '@payments.example'
            and any(address['Address'] == 'buyer@example.com' for address in message['To'])
            for message in messages), messages
+import email
+message = next(m for m in messages if m['MessageID'].strip('<>') == sbp['id'] + '@payments.example')
+with urllib.request.urlopen(mailpit + '/api/v1/message/' + message['ID'] + '/raw', timeout=15) as raw:
+    mail = email.message_from_bytes(raw.read())
+pdf = next(part for part in mail.walk() if part.get_content_type() == 'application/pdf')
+with urllib.request.urlopen(BASE + path + '/receipt', timeout=15) as receipt:
+    assert pdf.get_payload(decode=True) == receipt.read()
 print('PASS: phone verification, QR confirmation, receipt in Mailpit')
