@@ -27,5 +27,11 @@ jobs:
         run: bash /home/ubuntu/payments-go/stackforge/infra/private.sh core-api
       - name: Start demo payments and check StackForge before switching
         run: bash /home/ubuntu/payments-go/stackforge/infra/domain.sh prepare
+      - name: Import DevOps course into the demo database
+        if: env.COURSE_PAYMENT_PROVIDER == 'dev'
+        run: |
+          cd /home/ubuntu/payments-go/stackforge
+          docker compose -p sf-private --env-file .env.example -f infra/docker-compose.yml exec -T postgres \
+            psql -X -v ON_ERROR_STOP=1 -U stackforge -d stackforge < infra/seed/devops.sql
       - name: Route port 8090 to StackForge and verify HTTPS
         run: bash /home/ubuntu/payments-go/stackforge/infra/domain.sh switch
